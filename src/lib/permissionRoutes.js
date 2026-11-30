@@ -204,6 +204,7 @@ const ROUTE_AUTHORIZED_API_REQUESTS = [
   { path: '/api/cron/calendar-sync', methods: ['POST'] },
   { path: '/api/cron/change-order-approvals', methods: ['POST'] },
   { path: '/api/cron/commitment-maker-tasks', methods: ['POST'] },
+  { path: '/api/cron/foreman-daily-reports', methods: ['POST'] },
   { path: '/api/cron/market-outlook', methods: ['POST'] },
   { path: '/api/cron/nightly-structure', methods: ['POST'] },
   { path: '/api/cron/pm-dashboard', methods: ['POST'] },

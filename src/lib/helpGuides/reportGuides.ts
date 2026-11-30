@@ -544,7 +544,7 @@ export const reportGuides = [
 ];
 
 const productivityDetails = {
-  updated: '2026-11-25',
+  updated: '2026-11-30',
   purpose: 'Field Productivity compares what each purchase order (PO) planned with what the field has recorded: quantities expected against quantities used, and labor hours budgeted against hours worked. Use it to spot overruns and lines with no entries, and to hand a finished project to the office. The **Analytics** menu item opens this same page.',
   steps: [
     { title: 'Find the project', body: [
@@ -564,6 +564,11 @@ const productivityDetails = {
       'Under **Activity**, select the number of logs to list the productivity logs behind the line: date, PO, quantity used, who created it, status and notes.',
       'The project’s header shows **Weighted** completion and a figure for each unit (quantity used / expected). Projects with saved timecards also show **Labor** hours used / expected.',
       'If the project has a **Labor** card, open it to see hours by labor description and the timecards behind them.',
+    ] },
+    { title: 'Review yesterday’s field entries', body: [
+      'Foremen receive a daily email at 5:45 a.m. Eastern. Jobs appear from the prior day’s schedule assignments or matching work logins on saved productivity entries and timecards.',
+      'Each job lists everyone’s saved Productivity entries with quantities and notes. **Employees on timecards** lists the people named on that day’s timecards once per job. Open the dated **Review the daily log in Procore** link to check the full log or correct the original records.',
+      'If a job or worker is missing, check the work date, employee work email, foreman assignment and the latest saved Procore data.',
     ] },
     { title: 'Mark a finished project reviewed', body: [
       'The button at the right of each project’s header shows where the project stands: **Waiting for Complete**, **Review** with a date, **□ Mark reviewed** or **✓ Reviewed**.',

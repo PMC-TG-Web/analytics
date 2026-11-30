@@ -1432,6 +1432,19 @@ model ProcoreWebhookQueue {
   @@map("procore_webhook_queue")
 }
 
+/// Freeze each foreman's message across retries and retain its delivery receipt.
+model ForemanDailyDelivery {
+  companyId         String    @map("company_id")
+  workDate          DateTime  @map("work_date") @db.Date
+  employeeId        String    @map("employee_id")
+  envelope          Json?
+  sentAt            DateTime? @map("sent_at") @db.Timestamptz(6)
+  providerMessageId String?   @map("provider_message_id")
+
+  @@id([companyId, workDate, employeeId])
+  @@map("foreman_daily_deliveries")
+}
+
 /// One durable email delivery per Procore timesheet. A timesheet can contain
 /// many timecard-entry lines, so the unique key prevents line-level emails and
 /// duplicate sends caused by sync overlap or webhook retries.

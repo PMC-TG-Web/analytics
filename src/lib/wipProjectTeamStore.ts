@@ -26,6 +26,11 @@ export async function loadWipProjectTeams(companyId: string, projectIds: string[
     }));
     return new Map(entries.filter(entry => entry !== null));
   }
+  return loadSharedProjectTeams(companyId, projectIds);
+}
+
+export async function loadSharedProjectTeams(companyId: string, projectIds: string[]): Promise<Map<string, WipTeamSnapshot>> {
+  if (!projectIds.length) return new Map();
   const rows = await prisma.procoreProjectStaging.findMany({ where: { source, companyId, externalId: { in: projectIds } }, select: { externalId: true, payload: true } });
   return new Map(rows.map(row => [row.externalId, parse(row.payload, companyId, row.externalId)]));
 }
@@ -33,8 +38,8 @@ export async function loadWipProjectTeams(companyId: string, projectIds: string[
 export async function saveWipProjectTeam(snapshot: WipTeamSnapshot): Promise<void> {
   const local = wipLocalStorePath();
   const { companyId, projectId } = snapshot;
-  parse(snapshot, companyId, projectId);
   if (local) {
+    parse(snapshot, companyId, projectId);
     const target = teamPath(local, companyId, projectId);
     await mkdir(`${local}.teams`, { recursive: true });
     const temporary = `${target}.${randomUUID()}.tmp`;
@@ -42,6 +47,12 @@ export async function saveWipProjectTeam(snapshot: WipTeamSnapshot): Promise<voi
     finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
     return;
   }
+  await saveSharedProjectTeam(snapshot);
+}
+
+export async function saveSharedProjectTeam(snapshot: WipTeamSnapshot): Promise<void> {
+  const { companyId, projectId } = snapshot;
+  parse(snapshot, companyId, projectId);
   // A dedicated staging source keeps team snapshots separate from project-header sync.
   const payload = JSON.parse(JSON.stringify(snapshot));
   await prisma.procoreProjectStaging.upsert({

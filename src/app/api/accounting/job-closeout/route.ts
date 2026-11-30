@@ -10,6 +10,7 @@ import { validateCsrfRequest } from '@/lib/csrfProtection';
 import { changeCloseout, CloseoutFolderError, closeoutQueue } from '@/lib/jobCloseoutStore.mjs';
 import { buildJobCloseoutEmail, canPrepareCloseoutEmail } from '@/lib/jobCloseoutEmail';
 import { loadJobCloseoutUsage } from '@/lib/loadJobCloseoutUsage';
+import { loadSharedProjectTeams } from '@/lib/wipProjectTeamStore';
 
 export const dynamic = 'force-dynamic';
 const json = (body: unknown, status = 200) =>
@@ -37,7 +38,12 @@ async function handle(request: NextRequest, write: boolean) {
       }
       const canZeroForecast =
         project && canApproveCloseoutForecast(await loadUserAssignedPermissionsFromDatabase(prisma, actor));
-      return json({ projects: projects.map((row) => ({ ...row, canZeroForecast: Boolean(canZeroForecast) })) });
+      const teams = await loadSharedProjectTeams(company, projects.map((row) => row.projectId));
+      return json({ projects: projects.map((row) => ({
+        ...row,
+        projectManagers: teams.get(row.projectId)?.managers.map((manager) => manager.name) ?? null,
+        canZeroForecast: Boolean(canZeroForecast),
+      })) });
     }
     if (
       !validateCsrfRequest({

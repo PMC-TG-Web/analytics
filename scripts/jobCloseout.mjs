@@ -10,7 +10,7 @@ import { PrismaClient } from '@prisma/client';
 import { buildCloseout } from '../src/lib/jobCloseout.mjs';
 import { changeCloseout, closeoutQueue, discoverCloseouts } from '../src/lib/jobCloseoutStore.mjs';
 import { readAia, locateAiaFolder } from './lib/jobCloseoutAia.mjs';
-import { readProcore, zeroProcoreForecast } from './lib/jobCloseoutProcore.mjs';
+import { readProcore, syncCloseoutProjectTeam, zeroProcoreForecast } from './lib/jobCloseoutProcore.mjs';
 import { ForecastChanged } from './lib/jobCloseoutForecast.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -134,6 +134,12 @@ async function work() {
     const job = await db.jobCloseoutRun.findUniqueOrThrow({ where: { id }, include: { review: true } });
     const where = { id, claim, state: 'running', review: { status: 'completed', completionCount: job.cycle } };
     try {
+      // A directory outage must not block the financial review or overwrite the last saved team.
+      try {
+        await syncCloseoutProjectTeam(company, job.review.projectId);
+      } catch {
+        console.warn('Could not refresh the Project Team for closeout', job.review.projectId);
+      }
       let forecastResult;
       if (job.report?.forecastSourceRunId) {
         const source = await db.jobCloseoutRun.findFirstOrThrow({

@@ -29,6 +29,7 @@ type Project = {
   projectId: string;
   projectName: string;
   projectNumber: string;
+  projectManagers: string[] | null;
   cycle: number;
   reviewedAt: string;
   officeReviewed: boolean;
@@ -69,6 +70,13 @@ async function projects(project = '', signal?: AbortSignal): Promise<Project[]> 
   if (!response.ok) throw Error(body.error || 'Closeout data unavailable.');
   return body.projects;
 }
+
+function projectManagerLabel(names: string[] | null) {
+  if (!names) return 'PM unavailable';
+  if (!names.length) return 'No PM assigned';
+  return (names.length === 1 ? 'PM · ' : 'PMs · ') + names.join(', ');
+}
+
 function CloseoutEmail({ job }: { job: Project }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [loading, setLoading] = useState(false), [feedback, setFeedback] = useState('');
@@ -161,6 +169,7 @@ function Review({ job, reload }: { job: Project; reload: () => void }) {
     <article className="min-w-0 space-y-5">
       <header>
         <h2 className="text-2xl font-semibold">{job.projectName}</h2>
+        <p className="text-sm font-medium">{projectManagerLabel(job.projectManagers)}</p>
         <p className="text-sm text-slate-600">
           {job.projectNumber} · PM reviewed {new Date(job.reviewedAt).toLocaleDateString()} ·{' '}
           {states[run?.state] || 'Waiting for desktop'}
@@ -457,6 +466,7 @@ export default function JobCloseoutPage() {
               }
             >
               <span className="block font-medium">{r.projectName}</span>
+              <span className="block text-sm">{projectManagerLabel(r.projectManagers)}</span>
               {r.officeReviewed && <span className="block text-xs font-semibold">✓ Office reviewed</span>}
               <span className="text-xs">{states[r.run?.state] || 'Waiting for desktop'}</span>
             </button>

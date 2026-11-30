@@ -3,8 +3,9 @@ import { createJiti } from 'jiti';
 import { checkDirectCostLines } from '../../src/lib/jobCloseout.mjs';
 import { applyForecastPlan, forecastPlan } from './jobCloseoutForecast.mjs';
 
-async function withBudget(companyId, projectId, action) {
-  const jiti = createJiti(import.meta.url, { alias: { '@': path.resolve('src') } });
+const jiti = createJiti(import.meta.url, { alias: { '@': path.resolve('src') } });
+
+async function withCloseoutProcore(companyId, projectId, action) {
   const api = await jiti.import(path.resolve('src/lib/procore.ts'));
   const secret = process.env.PROCORE_SYNC_SECRET || process.env.CRON_SECRET;
   if (!secret || !/^\d+$/.test(projectId) || companyId !== process.env.PROCORE_COMPANY_ID)
@@ -14,6 +15,24 @@ async function withBudget(companyId, projectId, action) {
   });
   return api.withProcoreLiveApiBypassForSyncSecret(request, async () => {
     const token = await api.getClientCredentialsToken();
+    return action(api, token);
+  });
+}
+
+export function syncCloseoutProjectTeam(companyId, projectId) {
+  return withCloseoutProcore(companyId, projectId, async (api, token) => {
+    const { fetchWipProjectTeam } = await jiti.import(path.resolve('src/lib/wipProjectTeam.ts'));
+    const { saveSharedProjectTeam } = await jiti.import(path.resolve('src/lib/wipProjectTeamStore.ts'));
+    const team = await fetchWipProjectTeam(companyId, projectId, (endpoint) =>
+      api.makeRequest(endpoint, token, undefined, companyId),
+    );
+    await saveSharedProjectTeam(team);
+    return team;
+  });
+}
+
+async function withBudget(companyId, projectId, action) {
+  return withCloseoutProcore(companyId, projectId, async (api, token) => {
     const get = (endpoint) => api.makeRequest('/rest/v1.0/' + endpoint, token, {}, companyId);
     async function list(endpoint, rowKey = (r) => r.id) {
       const rows = [],

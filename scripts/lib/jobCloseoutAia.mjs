@@ -18,6 +18,26 @@ function displayedAmount(cell) {
   return cents(shown);
 }
 
+function billingPortal(book, file) {
+  function identify(text) {
+    const match = String(text ?? '').match(/(?:^|[^a-z0-9])(gc|procore)[\s._-]*pay(?=$|[^a-z0-9])/i);
+    if (match) return match[1].toLowerCase() === 'gc' ? 'GC Pay' : 'Procore Pay';
+    return null;
+  }
+  const fromFile = identify(file);
+  if (fromFile) return fromFile;
+  for (const name of book.SheetNames) {
+    const fromSheet = identify(name);
+    if (fromSheet) return fromSheet;
+    for (const [key, cell] of Object.entries(book.Sheets[name])) {
+      if (!/^[A-Z]+\d+$/.test(key)) continue;
+      const portal = identify(cell.v) ?? identify(cell.l?.Target) ?? identify(cell.c?.map((note) => note.t).join(' '));
+      if (portal) return portal;
+    }
+  }
+  return null;
+}
+
 export function readApplication(book, file) {
   const name = book.SheetNames.find((n) => n.trim().toLowerCase() === 'application for payment');
   if (!name) throw Error('Application for Payment sheet missing.');
@@ -28,11 +48,14 @@ export function readApplication(book, file) {
   );
   if (labels.length !== 1) throw Error('Current Payment Due label is missing or ambiguous.');
   const pos = XLSX.utils.decode_cell(labels[0][0]);
-  const candidates = entries.filter(([key, cell]) => {
+  const paymentCells = entries.filter(([key]) => {
     const p = XLSX.utils.decode_cell(key);
-    return p.r === pos.r && p.c > pos.c && cell.t === 'n';
+    return p.r === pos.r && p.c > pos.c;
   });
-  if (candidates.length !== 1) throw Error('Current Payment Due amount is missing or ambiguous.');
+  const candidates = paymentCells.filter(([, cell]) => cell.t === 'n');
+  const blank = paymentCells.every(([, cell]) => !cell.f && (cell.v == null || cell.v === ''));
+  if (candidates.length !== 1 && !blank) throw Error('Current Payment Due amount is missing or ambiguous.');
+  const amount = candidates.length ? displayedAmount(candidates[0][1]) : null;
   const number = String(sheet.V2?.v ?? '').trim();
   if (!number) throw Error('Application number is missing.');
   const period = sheet.V3?.v;
@@ -45,6 +68,8 @@ export function readApplication(book, file) {
     if (!d?.y || !d.d) throw Error('The Period To cell (V3) needs a valid Excel date.');
     date = [d.y, String(d.m).padStart(2, '0'), String(d.d).padStart(2, '0')].join('-');
   }
+  const portal = !date && (amount === null || amount === 0) ? billingPortal(book, file) : null;
+  if (amount === null && !portal) throw Error('Current Payment Due amount is missing or ambiguous.');
   const schedule = [];
   const continuation = book.Sheets[book.SheetNames.find((n) => n.trim().toLowerCase() === 'continuation sheet')];
   if (continuation) {
@@ -59,8 +84,9 @@ export function readApplication(book, file) {
     number,
     date,
     file,
-    cell: name + '!' + candidates[0][0],
-    amount: displayedAmount(candidates[0][1]),
+    cell: name + '!' + (candidates[0]?.[0] ?? labels[0][0]),
+    amount,
+    portal,
     schedule,
   };
 }
@@ -108,21 +134,23 @@ export async function readAia(root, folder) {
     try {
       const location = await realpath(path.join(dir, f.name));
       if (!contained(dir, location)) throw Error('Workbook resolves outside the project folder.');
-      apps.push(readApplication(XLSX.read(await readFile(location), { type: 'buffer' }), f.name));
+      apps.push(readApplication(XLSX.read(await readFile(location), { type: 'buffer', sheetStubs: true }), f.name));
     } catch (err) {
       issues.push(f.name + ' · ' + err.message);
     }
   }
   if (!apps.length) issues.push('No readable AIA applications found.');
-  if (new Set(apps.map((a) => a.number)).size !== apps.length)
+  const numeric = apps.every((a) => /^\d+$/.test(a.number));
+  if (new Set(apps.map((a) => numeric ? Number(a.number) : a.number)).size !== apps.length)
     issues.push('Duplicate application numbers. Verify revisions in the folder.');
-  if (apps.length && apps.every((a) => /^\d+$/.test(a.number))) {
-    const sequence = [...new Set(apps.map((a) => Number(a.number)))].sort((a, b) => a - b);
+  if (numeric) {
+    apps.sort((a, b) => Number(a.number) - Number(b.number));
+    const sequence = [...new Set(apps.map((a) => Number(a.number)))];
     if (sequence.some((number, index) => number !== index + 1))
       issues.push('Application numbers have a gap. Check for missing files or a different numbering sequence.');
-  }
-  if (apps.every((a) => /^\d+$/.test(a.number))) apps.sort((a, b) => Number(a.number) - Number(b.number));
-  else
+    const last = apps.at(-1);
+    if (!issues.length && last?.portal) last.reviewPortal = last.portal;
+  } else
     apps.sort(
       (a, b) =>
         (a.date ?? '').localeCompare(b.date ?? '') ||

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, unlink, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import XLSX from 'xlsx';
 import { budgetReview, buildCloseout, compareApplications, compareBills } from '../src/lib/jobCloseout.mjs';
 import { changeCloseout, closeoutFolder, CloseoutFolderError, closeoutQueue } from '../src/lib/jobCloseoutStore.mjs';
-import { readApplication } from '../scripts/lib/jobCloseoutAia.mjs';
+import { readAia, readApplication } from '../scripts/lib/jobCloseoutAia.mjs';
 import { apiPagePermissions } from '../src/lib/independentPagePermissions.js';
 import { resolvePermissionForPath } from '../src/lib/permissionRoutes.js';
 
@@ -117,6 +121,63 @@ test('undated negative payment stays in the report and reconciles only to a uniq
   assert.equal(compareApplications([app, { ...app, number: '4' }], [], [memo]).evidenceIssues.length, 2);
   sheet.V3 = { v: 'bad' };
   assert.throws(() => readApplication(book, 'Credit.xlsx'), /Period To/);
+});
+
+test('a blank final portal application goes to office review without claiming an invoice', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'closeout-aia-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'job');
+  await mkdir(folder);
+  function write(file, { number, amount, date, note }) {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([]);
+    for (const [cell, value] of Object.entries({ V2: number, V3: date, B31: 'Current Payment Due', I31: amount })) {
+      if (value != null) XLSX.utils.sheet_add_aoa(sheet, [[value]], { origin: cell });
+    }
+    XLSX.utils.book_append_sheet(book, sheet, 'Application for Payment');
+    if (note) XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([[note]]), 'Billing notes');
+    return writeFile(path.join(folder, file), XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }));
+  }
+  await write('Z-first.xlsx', { number: 1, amount: 5, date: 46100 });
+  async function review(secondFile, fields) {
+    await write(secondFile, { number: 2, ...fields });
+    const aia = await readAia(root, 'job');
+    await unlink(path.join(folder, secondFile));
+    return buildCloseout({
+      projectId: '12', budget: summary, lines: [row], primes: [], changes: [], headers: [], aia,
+      qbo: { cost: 0, sales: 500, profit: 500, bills: [], credits: [], invoices: [
+        { number: '11', date: aia.apps[0].date, amount: 500, balance: 0 },
+        { number: '12', date: '2026-05-01', amount: 0, balance: 0 },
+      ] },
+    });
+  }
+  for (const [file, fields, portal, due] of [
+    ['A-final_GCPay.xlsx', { amount: -0.001 }, 'GC Pay', '$0.00'],
+    ['A-final.xlsx', { note: 'Submit via PROCORE PAY.' }, 'Procore Pay', 'Not entered'],
+  ]) {
+    const report = await review(file, fields);
+    assert.equal(report.complete, true);
+    assert.deepEqual(report.aiaEvidenceIssues, []);
+    assert.ok(report.issues.some((issue) => issue.includes('Final AIA #2') && issue.includes(portal)));
+    const rows = report.sections.find((s) => s.title.startsWith('AIA applications')).rows;
+    assert.deepEqual(rows[1].slice(3), [due, 'Review final billing in ' + portal, '—', '—', '—']);
+    assert.equal(rows[2][4], 'Invoice #12');
+    const totals = Object.fromEntries(report.sections.find((s) => s.title === 'Reconciliation').rows);
+    assert.equal(totals['Net AIA current payments due (files read)'], fields.amount == null ? 'Unavailable' : '$5.00');
+  }
+  for (const [file, fields] of [
+    ['GC Pay.xlsx', { amount: 1 }],
+    ['GC Pay.xlsx', { amount: 'pending' }],
+    ['gc payroll.xlsx', {}],
+    ['Procore Pay.xlsx', { number: 3, amount: 0 }],
+    ['Procore Pay.xlsx', { number: 1, amount: 0 }],
+  ]) {
+    const report = await review(file, fields);
+    assert.equal(report.complete, false);
+    assert.ok(!report.issues.some((issue) => issue.startsWith('Final AIA')));
+  }
+  await write('Third.xlsx', { number: 3, date: 46130, amount: 10 });
+  assert.equal((await review('GC Pay.xlsx', {})).complete, false);
 });
 
 test('AIA credits reduce net applications without reducing the gross invoice comparison', () => {

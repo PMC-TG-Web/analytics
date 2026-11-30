@@ -18,13 +18,31 @@ export function compareApplications(apps, invoices, credits = []) {
     issues = [],
     evidenceIssues = [];
   const creditMemos = credits.map((c) => ({ ...c, amount: -c.amount }));
+  for (const app of apps) {
+    if (!app.reviewPortal && app.amount != null) continue;
+    const source = app.file + ' · ' + app.cell;
+    if (app.reviewPortal) {
+      issues.push(
+        'Final AIA #' + app.number + ' (' + app.file + ') has a blank Period To and ' +
+        (app.amount == null ? 'a blank Current Payment Due' : '$0.00 due') +
+        '. Check final billing in ' + app.reviewPortal + ' and record the result in the office review note.',
+      );
+    } else {
+      evidenceIssues.push(source + ' · Current Payment Due is blank. Verify the application amount.');
+    }
+    applicationRows.set(app, [
+      app.number, app.date || 'Not entered', source, app.amount == null ? 'Not entered' : money(0),
+      app.reviewPortal ? 'Review final billing in ' + app.reviewPortal : 'Review', '—', '—', '—',
+    ]);
+  }
   // Give dated evidence priority when more than one application might claim a document.
-  for (const app of [...apps.filter((a) => a.date), ...apps.filter((a) => !a.date)]) {
+  const billable = apps.filter((app) => !applicationRows.has(app));
+  for (const app of [...billable.filter((a) => a.date), ...billable.filter((a) => !a.date)]) {
     const isCredit = app.amount < 0,
       type = isCredit ? 'credit memo' : 'invoice';
     const documents = isCredit ? creditMemos : invoices;
     const eligible = app.date ? documents.filter((doc) => doc.date === app.date) : documents;
-    const peers = apps.filter((a) => a.amount < 0 === isCredit && (!app.date || a.date === app.date));
+    const peers = billable.filter((a) => a.amount < 0 === isCredit && (!app.date || a.date === app.date));
     let candidates = eligible.filter((doc) => doc.amount === app.amount);
     if (app.date && !candidates.length && eligible.length === 1 && peers.length === 1) candidates = eligible;
     const match =
@@ -299,6 +317,7 @@ export function buildCloseout({
   } = compareApplications(aia.apps, qbo.invoices, qbo.credits);
   const aiaEvidenceIssues = [...aia.issues, ...evidenceIssues];
   const complete = aia.complete && !evidenceIssues.length;
+  const knownApplicationAmounts = aia.apps.every((app) => app.amount != null);
   const positiveApplications = sum(
     aia.apps.filter((a) => a.amount >= 0),
     (a) => a.amount,
@@ -413,12 +432,12 @@ export function buildCloseout({
           : []),
         [
           'Net AIA current payments due (files read)',
-          aia.apps.length ? money(sum(aia.apps, (a) => a.amount)) : 'Unavailable',
+          aia.apps.length && knownApplicationAmounts ? money(sum(aia.apps, (a) => a.amount)) : 'Unavailable',
         ],
         ['QBO gross invoices', money(invoiceTotal)],
         [
           'Gross invoices less positive AIA applications',
-          aia.complete ? money(invoiceTotal - positiveApplications) : 'Unavailable',
+          aia.complete && knownApplicationAmounts ? money(invoiceTotal - positiveApplications) : 'Unavailable',
         ],
         ['Credit memos issued', money(creditTotal)],
         ['Net billing', money(net)],

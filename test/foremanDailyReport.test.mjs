@@ -20,9 +20,9 @@ function fixture() {
       { projectId: '104', creator: 'Other', login: 'elsewhere@example.com', item: 'Unrelated job' },
     ],
     cards: [
-      { projectId: '103', login: person.email, partyName: 'Joe Worker', party: 'Joe Worker' },
-      { projectId: '103', login: 'other@example.com', partyName: 'Joe Worker', party: 'Joe Worker' },
-      { projectId: '103', login: 'other@example.com', partyName: 'Sub Contractor', party: 'Sub Contractor' },
+      { projectId: '103', login: person.email, workerId: '10', partyName: 'Joe Worker', party: 'Joe Worker', hours: 4 },
+      { projectId: '103', login: 'other@example.com', partyName: 'Joe Worker', party: 'Joe Worker', hours: 0.5 },
+      { projectId: '103', login: 'other@example.com', partyName: 'Sub Contractor', party: 'Sub Contractor', hours: 7 },
     ],
   };
 }
@@ -44,12 +44,46 @@ test('a recipient sees all project submitters, actual units and unique timecard 
   assert.match(mail.text,/Used 0 ea \| Delivered 2 ea/);
   assert.match(mail.html,/Concrete &lt;A&gt;/);
   assert.match(mail.text,/Job 102[\s\S]*Used 3 hours/);
-  assert.match(mail.text,/Job 103[\s\S]*Employees on timecards: Joe Worker/);
+  assert.match(mail.text,/Job 103[\s\S]*Joe Worker · 4.5 hr\nProject timecard total · 4.5 hr/);
+  assert.match(mail.html,/Joe Worker<\/td><td[^>]*>4\.5 hr<\/td>/);
   assert.equal(mail.text.split('Joe Worker').length,2);
   assert.doesNotMatch(mail.text,/Sub Contractor|Job 104|Unrelated job/);
   assert.match(mail.html,/projects\/101\/tools\/dailylog\/list\?date=2026-11-25/);
   day.assignments=[]; day.lines=[]; day.cards=[];
   assert.match(report.buildForemanEmail('123','2026-11-25',person,day).text,/no saved project assignments or entries/);
+});
+
+test('timecard totals include all recorded hours and distinguish missing hours, zero, and employees with the same name', () => {
+  const day = fixture();
+  day.cards = [
+    { projectId:'101', workerId:'1', partyName:'Riley', hours:0 },
+    { projectId:'101', workerId:'2', partyName:'Riley', hours:6.25 },
+    { projectId:'101', workerId:'2', partyName:'Riley', hours:null },
+    { projectId:'101', workerId:'3', partyName:'Jo & Lee', hours:null },
+    { projectId:'101', partyName:null, hours:0.5 },
+    { projectId:'102', workerId:'1', partyName:'Riley', hours:1 },
+    { projectId:'104', workerId:'1', partyName:'Riley', hours:12 },
+  ];
+  const mail = report.buildForemanEmail('123','2026-11-25',person,day);
+  assert.match(mail.text,/Riley · 0 hr\n/);
+  assert.match(mail.text,/Riley · 6.25 hr recorded · 1 entry missing hours/);
+  assert.match(mail.text,/Employee name not recorded · 0.5 hr/);
+  assert.match(mail.text,/Jo & Lee · Hours not recorded/);
+  assert.match(mail.html,/Jo &amp; Lee/);
+  assert.match(mail.text,/Project timecard total · 6.75 hr recorded · 2 entries missing hours/);
+  assert.match(mail.text,/Job 102[\s\S]*Project timecard total · 1 hr/);
+  assert.doesNotMatch(mail.text,/Job 104|12 hr/);
+});
+
+test('legacy cards join a unique worker ID by login but retain distinct workers with conflicting logins', () => {
+  const day = fixture();
+  day.cards = [
+    { projectId:'101', workerId:'1', workerLogin:'a@example.com', partyName:'Lee', hours:4 },
+    { projectId:'101', workerLogin:'A@example.com', partyName:'Lee', hours:1 },
+    { projectId:'101', workerLogin:'b@example.com', partyName:'Lee', hours:0.5 },
+  ];
+  const mail = report.buildForemanEmail('123','2026-11-25',person,day);
+  assert.match(mail.text,/Lee · 5 hr\nLee · 0.5 hr\nProject timecard total · 5.5 hr/);
 });
 
 function loadWithMocks(file, imports, globals = {}) {

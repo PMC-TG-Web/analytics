@@ -567,7 +567,7 @@ const productivityDetails = {
     ] },
     { title: 'Review yesterday’s field entries', body: [
       'Foremen receive a daily email at 5:45 a.m. Eastern. Jobs appear from the prior day’s schedule assignments or matching work logins on saved productivity entries and timecards.',
-      'Each job lists everyone’s saved Productivity entries with quantities and notes. **Employees on timecards** lists the people named on that day’s timecards once per job. Open the dated **Review the daily log in Procore** link to check the full log or correct the original records.',
+      'Each job lists everyone’s saved Productivity entries with quantities and notes. **Timecard hours** adds each employee’s entries for the day, including travel, and shows the project timecard total. Missing hours are flagged. Labor quantities in the Daily Log appear separately. Open **Review the daily log in Procore** to check the full log or correct the original records.',
       'If a job or worker is missing, check the work date, employee work email, foreman assignment and the latest saved Procore data.',
     ] },
     { title: 'Mark a finished project reviewed', body: [

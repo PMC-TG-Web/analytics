@@ -43,7 +43,8 @@ export async function loadForemanDay(db: PrismaClient, company: string, date: st
           AND i."procorePurchaseOrderContractId"=CASE WHEN a.id IS NULL THEN p."lineItemHolderId" ELSE a.target_holder_id END
       ) m ON true ORDER BY p."procoreProjectId",p.position NULLS LAST,p."procoreCreatedAt" NULLS LAST,p.id`;
     const cards = await tx.$queryRaw<DailyCard[]>`${entries('TimecardEntry', company, date)}
-      SELECT "procoreProjectId" AS "projectId","createdByLogin" AS login,"partyLogin" AS "workerLogin","partyName",party
+      SELECT "procoreProjectId" AS "projectId","createdByLogin" AS login,"partyLogin" AS "workerLogin",
+        "partyId" AS "workerId","partyName",party,coalesce(hours,"totalHoursWorked") AS hours
       FROM active ORDER BY id`;
     const assignments = await tx.$queryRaw<DailyAssignment[]>`
       SELECT procore_project_id AS "projectId",foreman_id AS "employeeId" FROM pmc_schedule_entries

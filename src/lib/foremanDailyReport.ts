@@ -10,7 +10,10 @@ export type DailyLine = {
   projectId: string; creator: string | null; login: string | null; item: string | null;
   used: number | null; delivered: number | null; unit: string | null; notes: string | null; status: string | null;
 };
-export type DailyCard = { projectId: string; login: string | null; workerLogin: string | null; partyName: string | null; party: string | null };
+export type DailyCard = {
+  projectId: string; login: string | null; workerLogin: string | null; workerId: string | null;
+  partyName: string | null; party: string | null; hours: number | null;
+};
 export type DailyAssignment = { projectId: string; employeeId: string };
 export type ForemanDay = {
   foremen: Foreman[]; projects: DailyProject[]; lines: DailyLine[]; cards: DailyCard[]; assignments: DailyAssignment[];
@@ -35,6 +38,60 @@ function quantity(value: number | null, unit: string | null) {
   return value == null ? '—' : `${value.toLocaleString('en-US', { maximumFractionDigits: 12 })} ${unit || '(unit unavailable)'}`;
 }
 
+type HourTotal = { hours: number | null; missing: number };
+
+// Only use a legacy login or display name as an alias when it identifies one worker.
+function rememberWorker(index: Map<string, string | null>, alias: string, key: string) {
+  if (alias && key) index.set(alias, index.has(alias) && index.get(alias) !== key ? null : key);
+}
+
+function recordedHours(total: HourTotal) {
+  if (total.hours === null) return 'Hours not recorded';
+  const value = quantity(total.hours, 'hr');
+  if (!total.missing) return value;
+  return `${value} recorded · ${total.missing} ${total.missing === 1 ? 'entry' : 'entries'} missing hours`;
+}
+
+function timecardsForEmail(cards: DailyCard[]) {
+  const employeeCards = cards.filter(card => !isSubcontractorTimecard(card));
+  if (!employeeCards.length) {
+    const message = cards.length ? 'No employee timecards recorded.' : 'No timecards recorded.';
+    return { text: ['Timecard hours', message], html: `<p><b>Timecard hours</b><br/>${message}</p>` };
+  }
+  const workers = new Map<string, HourTotal & { name: string }>();
+  const total: HourTotal = { hours: null, missing: 0 };
+  const byLogin = new Map<string, string | null>();
+  const byName = new Map<string, string | null>();
+  for (const card of employeeCards) {
+    if (card.workerId) rememberWorker(byLogin, clean(card.workerLogin), 'id:' + card.workerId);
+  }
+  const entries = employeeCards.map(card => {
+    const name = card.partyName?.trim() || card.party?.trim() || '';
+    const login = clean(card.workerLogin);
+    const key = card.workerId ? 'id:' + card.workerId : byLogin.get(login) || (login ? 'login:' + login : '');
+    rememberWorker(byName, clean(name), key);
+    return { card, name, key };
+  });
+  for (const entry of entries) {
+    const { card, name } = entry;
+    const key = entry.key || byName.get(clean(name)) || 'name:' + clean(name);
+    const worker = workers.get(key) ?? { name: name || 'Employee name not recorded', hours: null, missing: 0 };
+    if (name) worker.name = name;
+    for (const subtotal of [worker, total]) {
+      if (Number.isFinite(card.hours)) subtotal.hours = (subtotal.hours ?? 0) + card.hours;
+      else subtotal.missing++;
+    }
+    workers.set(key, worker);
+  }
+  const people = [...workers.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const label = 'Project timecard total';
+  const text = ['Timecard hours', ...people.map(person => person.name + ' · ' + recordedHours(person)), label + ' · ' + recordedHours(total)];
+  const td = 'padding:5px 4px;border-bottom:1px solid #d6dfdc';
+  const rows = people.map(person => `<tr><td style="${td}">${escape(person.name)}</td><td align="right" style="${td}">${recordedHours(person)}</td></tr>`);
+  const html = `<table width="100%" cellspacing="0" style="margin:14px 0;border-collapse:collapse;font-size:15px"><caption style="text-align:left;font-weight:bold">Timecard hours</caption><tr><th scope="col" align="left" style="${td}">Employee</th><th scope="col" align="right" style="${td}">Hours</th></tr>${rows.join('')}<tr><th scope="row" align="left" style="${td}">${label}</th><td align="right" style="${td}"><b>${recordedHours(total)}</b></td></tr></table>`;
+  return { text, html };
+}
+
 export function foremanJobs(person: Foreman, day: ForemanDay) {
   const email = clean(person.email);
   const ids = new Set(day.assignments.filter(a => a.employeeId === person.id).map(a => a.projectId));
@@ -52,7 +109,7 @@ export function buildForemanEmail(company: string, date: string, person: Foreman
   const dateText = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
   const subject = `Daily logs to review | ${dateText}`;
   const intro = projects.length
-    ? `${person.firstName}, please check the quantities, employees and notes for the jobs below. If anything is missing or incorrect, update the job’s Daily Log or timecards in Procore.`
+    ? `${person.firstName}, please check each employee’s hours, the quantities and the field notes for the jobs below. If anything is missing or incorrect, update the job’s Daily Log or timecards in Procore.`
     : `${person.firstName}, we found no saved project assignments or entries linked to you for this date. If you worked, please check that the job’s Daily Log and timecards are up to date in Procore.`;
   const text = [subject, '', intro];
   const blocks: string[] = [];
@@ -63,15 +120,9 @@ export function buildForemanEmail(company: string, date: string, person: Foreman
     if (!link) throw new Error('Invalid Procore project link.');
     const lines = day.lines.filter(row => row.projectId === project.id);
     const cards = day.cards.filter(row => row.projectId === project.id);
-    const workers = new Map<string,string>();
-    for (const card of cards) {
-      const name = card.partyName?.trim() || card.party?.trim();
-      if (name && !isSubcontractorTimecard(card)) workers.set(clean(name), name);
-    }
-    const names = [...workers.values()].sort((a,b) => a.localeCompare(b));
-    const employees = names.join(', ') || (cards.length ? 'No employee names recorded.' : 'No timecards recorded.');
+    const timecards = timecardsForEmail(cards);
     const number = [project.number, `${lines.length} productivity ${lines.length === 1 ? 'entry' : 'entries'}`].filter(Boolean).join(' · ');
-    text.push('', project.name, number, 'Employees on timecards: ' + employees);
+    text.push('', project.name, number, ...timecards.text);
     const rows = lines.map(row => {
       const title = row.item || 'Item description unavailable';
       const byline = [row.creator ? 'Entered by ' + row.creator : 'Submitter unavailable', row.status].filter(Boolean).join(' · ');
@@ -85,7 +136,7 @@ export function buildForemanEmail(company: string, date: string, person: Foreman
       : '<p>No saved Productivity entries for this date.</p>';
     if (!rows.length) text.push('No saved Productivity entries for this date.');
     text.push('Review the daily log in Procore: ' + link);
-    blocks.push(`<tr><td style="padding:18px 16px;border-top:1px solid #d6dfdc"><small>${escape(number)}</small><h2 style="margin:3px 0;font-size:21px">${escape(project.name)}</h2><p><b>Employees on timecards</b><br/>${escape(employees)}</p>${details}<p><a href="${escape(link)}" style="color:#155755;font-weight:bold">Review the daily log in Procore</a></p></td></tr>`);
+    blocks.push(`<tr><td style="padding:18px 16px;border-top:1px solid #d6dfdc"><small>${escape(number)}</small><h2 style="margin:3px 0;font-size:21px">${escape(project.name)}</h2>${timecards.html}${details}<p><a href="${escape(link)}" style="color:#155755;font-weight:bold">Review the daily log in Procore</a></p></td></tr>`);
   }
   const footer = 'Source: saved Procore Productivity entries and timecards for the work date. The project link opens the full Daily Log.';
   if (projects.length) text.push('', footer);

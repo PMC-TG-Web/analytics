@@ -13,6 +13,7 @@ import * as cooldown from '../src/lib/productivityReviewCooldown.ts';
 
 const reviewPath = '/api/analytics/commitment-productivity/reviews';
 const env = {
+  PROCORE_COMPANY_ID: 'company',
   NODE_ENV: 'production', AUTH0_DOMAIN: 'example.auth0.com',
   AUTH0_CLIENT_ID: 'test-client', AUTH0_SECRET: 'test-only-secret',
 };
@@ -85,7 +86,7 @@ async function userCookie(email = 'abner@example.com') {
 
 test('Procore-only reviewers can complete and undo reviews with analytics permission', async () => {
   const cookie = await userCookie();
-  for (const method of ['POST', 'DELETE']) {
+  for (const method of ['POST', 'PATCH', 'DELETE']) {
     const app = harness();
     const req = request({ method, cookie });
     const response = await app.middleware(req);
@@ -106,7 +107,7 @@ test('review writes reject link-only, token-only, missing, tampered, and expired
     `${sessions.PROCORE_USER_SESSION_COOKIE}=tampered.signature`,
     `${sessions.PROCORE_USER_SESSION_COOKIE}=${expired}`,
   ]) {
-    for (const method of ['POST', 'DELETE']) {
+    for (const method of ['POST', 'PATCH', 'DELETE']) {
       const app = harness();
       assert.equal((await app.middleware(request({ method, cookie }))).status, 401);
       assert.equal(app.permissionChecks.length, 0);
@@ -150,7 +151,7 @@ test('Procore identity exception does not grant unrelated writes; PM dashboard G
   for (const path of ['/api/analytics/commitment-productivity', '/api/pm-dashboard', `${reviewPath}/other`]) {
     assert.equal((await app.middleware(request({ path, cookie }))).status, 401);
   }
-  assert.equal((await app.middleware(request({ method: 'PATCH', cookie }))).status, 401);
+  assert.equal((await app.middleware(request({ method: 'PUT', cookie }))).status, 401);
   assert.equal((await app.middleware(request({ path: '/api/pm-dashboard', method: 'GET', cookie })))
     .headers.get('x-middleware-next'), '1');
   assert.deepEqual(app.permissionChecks, [['page:/pm-dashboard']]);
@@ -187,6 +188,51 @@ test('completed review stores the verified reviewer instead of a client-supplied
   assert.equal(response.status, 200);
   assert.equal(saved.reviewedByEmail, 'abner@example.com');
   assert.equal(saved.notificationStatus, 'queued');
+});
+
+test('office cleanup is shared, reversible and independent of field review and notifications', async () => {
+  const app = harness();
+  const marks = new Map();
+  let writes = 0;
+  const { GET, PATCH } = load('src/app/api/analytics/commitment-productivity/reviews/route.ts', {
+    'next/server': { NextRequest, NextResponse },
+    '@prisma/client': { Prisma: { PrismaClientKnownRequestError: Error } },
+    '@/lib/requestUser': app.requestUser,
+    '@/lib/productivityReviewCooldown': cooldown,
+    '@/lib/prisma': { prisma: {
+      productivityProjectReview: { findMany: async () => [] },
+      productivityOfficeReview: {
+        findMany: async ({ where }) => {
+          assert.deepEqual({ ...where }, { companyId: 'company', reviewed: true });
+          return [...marks.values()].filter(row => row.reviewed);
+        },
+        upsert: async ({ where, create, update }) => {
+          assert.deepEqual({ ...where.companyId_projectId }, { companyId: 'company', projectId: 'p1' });
+          const saved = { ...(marks.get('p1') || create), ...update };
+          marks.set('p1', saved);
+          writes++;
+          return saved;
+        },
+      },
+    } },
+  });
+  const cookie = await userCookie();
+  const input = { companyId: 'company', projectId: 'p1', updatedBy: 'spoofed@example.com', officeReviewed: true };
+  const save = (body, identity = cookie) => PATCH(request({ method: 'PATCH', cookie: identity, body }));
+  const ids = async () => (await (await GET(request({ method: 'GET' }))).json()).officeReviewedProjectIds;
+  assert.deepEqual(await ids(), []);
+  assert.equal((await save(input, '')).status, 401);
+  assert.equal((await save({ ...input, companyId: 'other' })).status, 403);
+  assert.equal((await save({ ...input, officeReviewed: 'false' })).status, 400);
+  assert.equal((await save({ ...input, projectId: '' })).status, 400);
+  assert.equal(writes, 0);
+  for (const checked of [true, true, false]) {
+    const res = await save({ ...input, officeReviewed: checked });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { success: true, projectId: 'p1', officeReviewed: checked });
+    assert.equal(marks.get('p1').updatedBy, 'abner@example.com');
+    assert.deepEqual(await ids(), checked ? ['p1'] : []);
+  }
 });
 
 test('allocation pilot blocks other authenticated administrators and admits only Todd', async () => {

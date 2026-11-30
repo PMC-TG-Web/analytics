@@ -4,6 +4,18 @@ import test from 'node:test';
 import ts from 'typescript';
 import vm from 'node:vm';
 import * as cooldown from '../src/lib/productivityReviewCooldown.ts';
+import { listProjectsByOfficeReview } from '../src/lib/productivityOfficeReviewList.ts';
+
+test('office cleanup orders jobs within each group and filters by project ID', () => {
+  const projects = ['Zoo', 'Alpha', 'Mill', 'Alpha'].map((projectName, i) => ({ projectName, projectId: String(i) }));
+  const checked = new Set(['0', '1']);
+  const ids = (filter) => listProjectsByOfficeReview(projects, checked, filter).map(p => p.projectId);
+  assert.deepEqual(ids('all'), ['3', '2', '1', '0']);
+  assert.deepEqual(ids('needs_review'), ['3', '2']);
+  assert.deepEqual(ids('reviewed'), ['1', '0']);
+  checked.delete('1');
+  assert.deepEqual(ids('needs_review'), ['1', '3', '2']);
+});
 
 function load(path, imports) {
   const output = ts.transpileModule(fs.readFileSync(path, 'utf8'), {

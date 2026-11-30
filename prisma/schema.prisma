@@ -2627,6 +2627,7 @@ model PmcProject {
   scheduleEntries PmcScheduleEntry[]
   allocations     PmcScheduleAllocation[]
   wipPlan         WipPlan?
+  productivityOfficeReview ProductivityOfficeReview?
   steelOrderMarks SteelOrderMark[]
   steelOrderEntries SteelOrderEntry[]
   wipImportDraft  WipImportDraft?
@@ -2979,6 +2980,18 @@ model JobCloseoutRun {
   @@unique([reviewId, cycle, revision])
   @@index([state, retryAt])
   @@map("job_closeout_runs")
+}
+
+model ProductivityOfficeReview {
+  companyId String @map("company_id")
+  projectId String @map("project_id")
+  reviewed  Boolean
+  updatedBy String @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  project   PmcProject @relation(fields: [companyId, projectId], references: [companyId, procoreProjectId], onDelete: Restrict, map: "productivity_office_reviews_project_fkey")
+
+  @@id([companyId, projectId])
+  @@map("productivity_office_reviews")
 }
 
 model ProductivityProjectReview {

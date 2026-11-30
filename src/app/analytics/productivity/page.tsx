@@ -7,6 +7,7 @@ import {
   type WeightedCompletion,
 } from "@/lib/productivityWeightedCompletion";
 import { hasProjectTimecards } from "@/lib/productivityLaborCard";
+import { listProjectsByOfficeReview, type OfficeReviewFilter } from "@/lib/productivityOfficeReviewList";
 
 const PROJECT_REVIEW_EMAILS = [
   "todd@pmcdecor.com",
@@ -121,6 +122,7 @@ type ReviewApiResponse = {
   details?: string;
   alreadyCompleted?: boolean;
   reviews?: ProjectReview[];
+  officeReviewedProjectIds?: string[];
   review?: ProjectReview;
 };
 
@@ -239,6 +241,7 @@ type PoGroup = {
 };
 
 type ProjectGroup = {
+  companyId: string;
   projectId: string;
   projectNumber: string | null;
   projectName: string;
@@ -775,6 +778,10 @@ export default function ProductivityAnalyticsPage() {
   const [statusFilter, setStatusFilter] = useState("Approved");
   const [activityFilter, setActivityFilter] = useState("all");
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
+  const [officeFilter, setOfficeFilter] = useState<OfficeReviewFilter>("all");
+  const [officeReviewedIds, setOfficeReviewedIds] = useState<Set<string>>(new Set());
+  const [savingOfficeProject, setSavingOfficeProject] = useState<string | null>(null);
+  const [officeError, setOfficeError] = useState<{ projectId: string; message: string; loginUrl?: string } | null>(null);
   const [viewMode, setViewMode] = useState<"po" | "description">("po");
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [expandedPos, setExpandedPos] = useState<Set<string>>(new Set());
@@ -811,6 +818,7 @@ export default function ProductivityAnalyticsPage() {
         );
       }
       setLines(Array.isArray(data.lines) ? data.lines : []);
+      setOfficeReviewedIds(new Set(reviewsData.officeReviewedProjectIds ?? []));
       setLaborGroups(Array.isArray(data.laborGroups) ? data.laborGroups : []);
       setSummary(data.summary || null);
       setGeneratedAt(data.generatedAt || null);
@@ -883,13 +891,14 @@ export default function ProductivityAnalyticsPage() {
     });
   }, [activityFilter, lines, projectFilter, reviewFilter, reviewsByProject, search, statusFilter]);
 
-  const projects = useMemo<ProjectGroup[]>(() => {
+  const matchingProjects = useMemo<ProjectGroup[]>(() => {
     const projectMap = new Map<string, ProjectGroup>();
     const projectsWithPoLines = new Set(lines.map((line) => line.projectId));
     for (const line of filteredLines) {
       let project = projectMap.get(line.projectId);
       if (!project) {
         project = {
+          companyId: line.companyId,
           projectId: line.projectId,
           projectNumber: line.projectNumber,
           projectName: line.projectName,
@@ -940,6 +949,7 @@ export default function ProductivityAnalyticsPage() {
       if (!projectMap.has(group.projectId)) {
         const review = reviewsByProject[group.projectId];
         projectMap.set(group.projectId, {
+          companyId: group.companyId,
           projectId: group.projectId,
           projectNumber: group.projectNumber || review?.projectNumber || null,
           projectName: group.projectName || review?.projectName || group.projectId,
@@ -961,9 +971,13 @@ export default function ProductivityAnalyticsPage() {
             ),
           }))
           .sort((a, b) => String(a.poNumber || a.poTitle || "").localeCompare(String(b.poNumber || b.poTitle || ""))),
-      }))
-      .sort((a, b) => a.projectName.localeCompare(b.projectName));
+      }));
   }, [activityFilter, filteredLines, laborGroups, lines, projectFilter, reviewFilter, reviewsByProject, search]);
+
+  const projects = useMemo(() => listProjectsByOfficeReview(matchingProjects, officeReviewedIds, officeFilter),
+    [matchingProjects, officeReviewedIds, officeFilter]);
+  const visibleLineCount = projects.reduce((count, project) =>
+    count + project.pos.reduce((lines, po) => lines + po.lines.length, 0), 0);
 
   const laborGroupsByProject = useMemo(() => {
     const byProject = new Map<string, LaborGroup[]>();
@@ -990,6 +1004,40 @@ export default function ProductivityAnalyticsPage() {
       else next.add(projectId);
       return next;
     });
+  };
+
+  const saveOfficeReview = async (project: ProjectGroup, checked: boolean) => {
+    if (loading || savingOfficeProject) return;
+    setSavingOfficeProject(project.projectId);
+    setOfficeError(null);
+    try {
+      const response = await fetch("/api/analytics/commitment-productivity/reviews", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: project.companyId, projectId: project.projectId, officeReviewed: checked }),
+      });
+      if (response.status === 401) {
+        const returnTo = window.location.pathname + window.location.search + window.location.hash;
+        setOfficeError({ projectId: project.projectId, message: "Sign in to save the office review.",
+          loginUrl: `/api/auth/procore/login?${new URLSearchParams({ returnTo })}` });
+        return;
+      }
+      const result = await readJsonResponse<{ success?: boolean; projectId?: string; officeReviewed?: boolean; error?: string }>(response);
+      if (!response.ok || !result.success || result.projectId !== project.projectId || result.officeReviewed !== checked) {
+        throw new Error(result.error || "Could not save the office review. Try again.");
+      }
+      setOfficeReviewedIds((current) => {
+        const next = new Set(current);
+        if (checked) next.add(project.projectId);
+        else next.delete(project.projectId);
+        return next;
+      });
+    } catch (cause) {
+      setOfficeError({ projectId: project.projectId, message: cause instanceof Error ? cause.message : "Could not save the office review." });
+    } finally {
+      setSavingOfficeProject(null);
+    }
   };
 
   const togglePo = (poKey: string) => {
@@ -1157,7 +1205,7 @@ export default function ProductivityAnalyticsPage() {
                 <button
                   type="button"
                   onClick={() => void loadData()}
-                  disabled={loading}
+                  disabled={loading || Boolean(savingOfficeProject)}
                   className="rounded-lg bg-teal-400 px-4 py-2 text-xs font-black uppercase tracking-wider text-slate-950 hover:bg-teal-300 disabled:opacity-60"
                 >
                   {loading ? "Refreshing…" : "Refresh"}
@@ -1246,8 +1294,9 @@ export default function ProductivityAnalyticsPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Review Status</label>
+                <label htmlFor="field-review-filter" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Field review</label>
                 <select
+                  id="field-review-filter"
                   value={reviewFilter}
                   onChange={(event) => setReviewFilter(event.target.value as ReviewFilter)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700"
@@ -1260,7 +1309,20 @@ export default function ProductivityAnalyticsPage() {
                   <option value="reviewed">Reviewed</option>
                 </select>
               </div>
-              <div className="md:col-span-2">
+              <div>
+                <label htmlFor="office-review-filter" className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Office review</label>
+                <select
+                  id="office-review-filter"
+                  value={officeFilter}
+                  onChange={(event) => setOfficeFilter(event.target.value as OfficeReviewFilter)}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700"
+                >
+                  <option value="all">All jobs</option>
+                  <option value="needs_review">Needs office review</option>
+                  <option value="reviewed">Office reviewed</option>
+                </select>
+              </div>
+              <div>
                 <label className="mb-1 block text-[10px] font-black uppercase tracking-widest text-slate-500">Search</label>
                 <input
                   value={search}
@@ -1273,8 +1335,8 @@ export default function ProductivityAnalyticsPage() {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold text-slate-500">
                 {viewMode === "po"
-                  ? `Showing ${formatNumber(filteredLines.length)} lines in ${formatNumber(filteredPoCount)} POs across ${formatNumber(projects.length)} projects`
-                  : `Showing ${formatNumber(filteredDescriptionCount)} descriptions from ${formatNumber(filteredLines.length)} lines across ${formatNumber(projects.length)} projects`}
+                  ? `Showing ${formatNumber(visibleLineCount)} lines in ${formatNumber(filteredPoCount)} POs across ${formatNumber(projects.length)} projects`
+                  : `Showing ${formatNumber(filteredDescriptionCount)} descriptions from ${formatNumber(visibleLineCount)} lines across ${formatNumber(projects.length)} projects`}
               </p>
               <div className="flex flex-wrap gap-2">
                 <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 bg-white p-0.5">
@@ -1310,12 +1372,13 @@ export default function ProductivityAnalyticsPage() {
               <div className="py-16 text-center text-sm font-bold text-slate-500">Loading productivity quantities…</div>
             ) : projects.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 py-16 text-center text-sm font-bold text-slate-500">
-                No PO lines match the current filters.
+                No jobs match the current filters.
               </div>
             ) : (
               <div className="space-y-3">
                 {projects.map((project) => {
                   const projectOpen = expandedProjects.has(project.projectId);
+                  const officeReviewed = officeReviewedIds.has(project.projectId);
                   const projectLines = project.pos.flatMap((po) => po.lines);
                   const projectTotals = summarizeQuantities(projectLines);
                   const activeLines = projectLines.filter((line) => line.productivityLogCount > 0).length;
@@ -1391,6 +1454,19 @@ export default function ProductivityAnalyticsPage() {
                           <WeightedCompletionBadge completion={projectCompletion} dark />
                           {showLaborCard && <LaborCompletionChip groups={projectLaborGroups} />}
                           <QuantityChips totals={projectTotals} />
+                          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs font-bold ${officeReviewed
+                            ? "border-emerald-300/50 bg-emerald-400/20 text-emerald-100"
+                            : "border-white/30 text-slate-200"}`}>
+                            <input
+                              type="checkbox"
+                              checked={officeReviewed}
+                              disabled={loading || Boolean(savingOfficeProject)}
+                              aria-label={`Office reviewed for ${project.projectName}`}
+                              onChange={(event) => void saveOfficeReview(project, event.target.checked)}
+                              className="accent-emerald-500"
+                            />
+                            {savingOfficeProject === project.projectId ? "Saving…" : "Office reviewed"}
+                          </label>
                           <button
                             type="button"
                             onClick={() => {
@@ -1428,6 +1504,11 @@ export default function ProductivityAnalyticsPage() {
                         </div>
                       </div>
 
+                      {officeError?.projectId === project.projectId && (
+                        <p role="alert" className="bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-800">
+                          {officeError.message} {officeError.loginUrl && <a href={officeError.loginUrl} target="_top" className="underline">Sign in with Procore</a>}
+                        </p>
+                      )}
                       {projectOpen && (
                         <div className="space-y-2 bg-slate-100 p-2 sm:p-3">
                           {viewMode === "description" ? (

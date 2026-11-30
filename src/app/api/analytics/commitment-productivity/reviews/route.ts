@@ -80,14 +80,21 @@ async function getReviews(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Missing companyId." }, { status: 400 });
   }
 
-  const reviews = await prisma.productivityProjectReview.findMany({
-    where: { companyId },
-    orderBy: { reviewedAt: "desc" },
-  });
+  const [reviews, officeReviews] = await Promise.all([
+    prisma.productivityProjectReview.findMany({
+      where: { companyId },
+      orderBy: { reviewedAt: "desc" },
+    }),
+    prisma.productivityOfficeReview.findMany({
+      where: { companyId, reviewed: true },
+      select: { projectId: true },
+    }),
+  ]);
 
   return NextResponse.json({
     success: true,
     reviews: reviews.map(serializeReview),
+    officeReviewedProjectIds: officeReviews.map(({ projectId }) => projectId),
   });
 }
 
@@ -388,6 +395,38 @@ export async function DELETE(request: NextRequest) {
   try {
     return await unreviewProject(request);
   } catch (error) {
+    return unexpectedError(error);
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const updatedBy = await getRequestUserEmail(request);
+    if (!updatedBy) {
+      return NextResponse.json({ success: false, error: "Authentication required." }, { status: 401 });
+    }
+    const body = await request.json().catch(() => null);
+    const projectId = typeof body?.projectId === "string" ? body.projectId.trim() : "";
+    const reviewed = body?.officeReviewed;
+    if (!projectId || typeof reviewed !== "boolean") {
+      return NextResponse.json({ success: false, error: "A project ID and Office reviewed choice are required." }, { status: 400 });
+    }
+    const companyId = text(process.env.PROCORE_COMPANY_ID);
+    if (!companyId || body.companyId !== companyId) {
+      return NextResponse.json({ success: false, error: "Unknown company." }, { status: 403 });
+    }
+    const mark = await prisma.productivityOfficeReview.upsert({
+      where: { companyId_projectId: { companyId, projectId } },
+      create: { companyId, projectId, reviewed, updatedBy },
+      update: { reviewed, updatedBy },
+      select: { projectId: true, reviewed: true },
+    });
+    return NextResponse.json({ success: true, projectId: mark.projectId, officeReviewed: mark.reviewed });
+  } catch (error) {
+    // The composite foreign key requires an exact synced company/project.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      return NextResponse.json({ success: false, error: "The synced project could not be found." }, { status: 404 });
+    }
     return unexpectedError(error);
   }
 }

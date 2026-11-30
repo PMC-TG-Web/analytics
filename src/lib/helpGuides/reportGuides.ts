@@ -551,7 +551,7 @@ const productivityDetails = {
       'Choose a **Project**, or type in **Search** (project, PO, vendor, line or cost code).',
       '**PO Status** starts on **Approved**. Choose **All statuses** to include purchase orders in any other status.',
       '**Line Activity** narrows the list to lines **With productivity**, with **Quantity remaining**, or **Over expected quantity**.',
-      '**Review Status** narrows the list to projects at one stage of the closeout review.',
+      '**Field review** filters by the stage of the field handoff. **Office review** filters by whether the office has finished cleaning up the job.',
       'Select **Refresh** to re-read saved data. **Data calculated** shows when it was last read.',
     ] },
     { title: 'Choose how lines are grouped', body: [
@@ -570,7 +570,12 @@ const productivityDetails = {
       'Each job lists everyone’s saved Productivity entries with quantities and notes. **Timecard hours** adds each employee’s entries for the day, including travel, and shows the project timecard total. Missing hours are flagged. Labor quantities in the Daily Log appear separately. Open **Review the daily log in Procore** to check the full log or correct the original records.',
       'If a job or worker is missing, check the work date, employee work email, foreman assignment and the latest saved Procore data.',
     ] },
-    { title: 'Mark a finished project reviewed', body: [
+    { title: 'Mark office cleanup complete', body: [
+      'Check **Office reviewed** in the job header when cleanup is finished. Everyone sees the saved check. You can use it at any field review stage.',
+      'Under **Office review**, **All jobs** puts checked jobs last, with each group in alphabetical order. Choose **Needs office review** to hide checked jobs, or **Office reviewed** to see just those jobs.',
+      'To put a job back on the cleanup list, clear its checkbox. The field handoff, Procore task and Job closeout queue are managed through the field review button.',
+    ] },
+    { title: 'Mark a finished project field reviewed', body: [
       'The button at the right of each project’s header shows where the project stands: **Waiting for Complete**, **Review** with a date, **□ Mark reviewed** or **✓ Reviewed**.',
       'A project can be reviewed 30 days after it is marked Complete on the Procore Bid Board.',
       'Select **□ Mark reviewed**, then **Complete review**. Your email and the time are saved, a Procore task named Field Productivity Office Review is created for Todd and David, and the job enters the office Job closeout queue.',
@@ -600,7 +605,7 @@ const productivityDetails = {
     ['Weighted', 'One completion figure for a project or purchase order. Concrete, rebar and labor together carry 80%, split equally, and all other lines carry 20%. A group with nothing expected is left out and the rest is re-weighted. Each group counts for no more than 100%. Hover over the figure to see the parts.'],
     ['Labor card', 'A separate **Labor** section for any project with saved, non-deleted timecard entries, including projects that also record labor on purchase orders. Productivity logs and Admin Closeout entries alone do not show the card. Search and PO filters do not change which projects get the card.'],
     ['Summary cards', 'On large screens: **Projects**, **Purchase Orders**, **PO Lines** and **Exceptions**. **Exceptions** counts productivity logs that could not be matched to a purchase-order line.'],
-    ['Review Status', '**Waiting for Complete**: not yet Complete on the Bid Board. **30-day cooldown**: Complete, waiting 30 days. **Ready for review**: can be marked reviewed. **Reviewed**: done. **Not reviewed**: every project not yet reviewed.'],
+    ['Field review', '**Waiting for Complete** means the Bid Board is still open. **30-day cooldown** counts from the completion date. **Ready for review** means the field handoff is available. **Reviewed** means the field review was recorded.'],
     ['Office task queued / Office task retrying', 'The review is saved. The Procore task is being created, or will be tried again automatically.'],
     ['Ready / Review / Complete / Already seeded', 'Line statuses in **Administrative Closeout**. **Ready**: the unrecorded remainder can be created. **Review**: a person must check it first. **Complete**: nothing is left to add. **Already seeded**: a closeout log was already recorded.'],
   ],

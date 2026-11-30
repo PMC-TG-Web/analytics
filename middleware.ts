@@ -592,7 +592,7 @@ export async function middleware(request: NextRequest) {
   const acceptsProcoreUserSession =
     !procoreSignInEnabled() && ((isPmDashboardPath(pathname) && request.method.toUpperCase() === 'GET')
     || (pathname === '/api/analytics/commitment-productivity/reviews'
-      && ['POST', 'DELETE'].includes(request.method.toUpperCase())));
+      && ['POST', 'PATCH', 'DELETE'].includes(request.method.toUpperCase())));
   const procoreUserSession = !session && acceptsProcoreUserSession
     ? await verifyProcoreUserSessionCookieValue(
         request.cookies.get(PROCORE_USER_SESSION_COOKIE)?.value,

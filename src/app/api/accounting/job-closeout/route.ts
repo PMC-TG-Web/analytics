@@ -8,6 +8,8 @@ import {
 } from '@/lib/permissions';
 import { validateCsrfRequest } from '@/lib/csrfProtection';
 import { changeCloseout, CloseoutFolderError, closeoutQueue } from '@/lib/jobCloseoutStore.mjs';
+import { buildJobCloseoutEmail, canPrepareCloseoutEmail } from '@/lib/jobCloseoutEmail';
+import { loadJobCloseoutUsage } from '@/lib/loadJobCloseoutUsage';
 
 export const dynamic = 'force-dynamic';
 const json = (body: unknown, status = 200) =>
@@ -23,7 +25,16 @@ async function handle(request: NextRequest, write: boolean) {
     if (!write) {
       const project = request.nextUrl.searchParams.get('project');
       if (project && !/^\d+$/.test(project)) return json({ error: 'Invalid project.' }, 400);
+      const email = request.nextUrl.searchParams.get('view') === 'email';
+      const runId = request.nextUrl.searchParams.get('run');
+      if (email && (!project || !runId)) return json({ error: 'Select a project and report for the overview.' }, 400);
       const projects = await closeoutQueue(prisma, company, project);
+      if (email) {
+        const job = projects[0];
+        if (!job?.run || job.run.id !== runId || !canPrepareCloseoutEmail(job.run.state, job.run.report))
+          return json({ error: 'Reload Job Closeout and check the current report before preparing the email.' }, 409);
+        return json({ overview: buildJobCloseoutEmail(job, await loadJobCloseoutUsage(company, project)) });
+      }
       const canZeroForecast =
         project && canApproveCloseoutForecast(await loadUserAssignedPermissionsFromDatabase(prisma, actor));
       return json({ projects: projects.map((row) => ({ ...row, canZeroForecast: Boolean(canZeroForecast) })) });

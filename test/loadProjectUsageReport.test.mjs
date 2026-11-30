@@ -46,3 +46,24 @@ test('loader pages both sources without truncation and keeps identity joins and 
   assert.match(logs, /a\.source_holder_id = p\."lineItemHolderId"/);
   assert.match(logs, /COUNT\(\*\) = 1/);
 });
+
+test('closeout usage filters the canonical roster and both source mirrors by the selected project', async () => {
+  const sources = [];
+  const db = {
+    pmcProject: { findMany: async ({ where }) => {
+      assert.deepEqual(where, { companyId: 'company', procoreProjectId: 'project' });
+      return [];
+    } },
+    $queryRaw: async (strings, ...values) => {
+      const sql = strings.join('?');
+      assert.match(sql, /AND \(\?::text IS NULL OR [tp]\."procoreProjectId" = \?\)/);
+      assert.deepEqual(values.slice(0, 3), ['company', 'project', 'project']);
+      sources.push(sql.includes('FROM "TimecardEntry"') ? 'timecards' : 'logs');
+      return [];
+    },
+  };
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', compiled)(id => id === '@/lib/prisma' ? { prisma: db } : logic, module, module.exports);
+  await module.exports.loadProjectUsageReport('company', '', '', 'project');
+  assert.deepEqual(sources.sort(), ['logs', 'timecards']);
+});

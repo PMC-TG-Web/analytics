@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { canPrepareCloseoutEmail } from '@/lib/jobCloseoutEmail';
 
 type Section = { title: string; columns: string[]; rows: string[][] };
 type ForecastRow = {
@@ -67,6 +68,56 @@ async function projects(project = '', signal?: AbortSignal): Promise<Project[]> 
   if (!response.ok) throw Error(body.error || 'Closeout data unavailable.');
   return body.projects;
 }
+function CloseoutEmail({ job }: { job: Project }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false), [feedback, setFeedback] = useState('');
+  const field = useRef<HTMLTextAreaElement>(null);
+  async function prepare() {
+    setLoading(true);
+    setFeedback('');
+    try {
+      const query = new URLSearchParams({ project: job.projectId, run: job.run.id, view: 'email' });
+      const response = await fetch(endpoint + '?' + query, { cache: 'no-store' });
+      const body = await response.json();
+      if (!response.ok || typeof body.overview !== 'string') throw Error(body.error || 'Unable to prepare the overview.');
+      setDraft(body.overview);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Unable to prepare the overview.');
+    } finally {
+      setLoading(false);
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(draft);
+      setFeedback('Overview copied.');
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setFeedback('Overview selected. Use your device’s Copy command.');
+    }
+  }
+  return (
+    <section className="space-y-3 rounded-lg border bg-white p-4 text-slate-900">
+      <h3 className="font-semibold">Internal closeout email</h3>
+      {draft === null ? (
+        <button className={btn} disabled={loading} onClick={prepare}>
+          {loading ? 'Preparing overview…' : 'Prepare email overview'}
+        </button>
+      ) : (
+        <>
+          <label htmlFor="closeout-email" className="block text-sm">Edit the subject, figures, or notable mentions for your email.</label>
+          <textarea id="closeout-email" ref={field} value={draft} rows={16}
+            className="block w-full rounded-md border p-3 text-sm leading-6"
+            onChange={e => { setDraft(e.target.value); setFeedback(''); }} />
+          <button className={btn} disabled={!draft.trim()} onClick={copy}>Copy overview</button>
+        </>
+      )}
+      {feedback && <p role="status" className="text-sm">{feedback}</p>}
+    </section>
+  );
+}
+
 function Review({ job, reload }: { job: Project; reload: () => void }) {
   const run = job.run,
     report = run?.report;
@@ -169,6 +220,9 @@ function Review({ job, reload }: { job: Project; reload: () => void }) {
       )}
       {report && (
         <>
+          {canPrepareCloseoutEmail(run.state, report) ? <CloseoutEmail job={job} /> : (
+            <p className="text-sm text-slate-600">The internal closeout email is available after signoff, or for preview once a refreshed report shows complete evidence, zero forecasts and no proposed cleanup.</p>
+          )}
           <section className="rounded-lg border bg-white p-4 text-slate-900">
             <h3 className="font-semibold">Forecast to Complete</h3>
             {report.forecastResult && (

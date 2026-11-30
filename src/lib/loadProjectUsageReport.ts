@@ -3,7 +3,7 @@ import { buildProjectUsageReport, usagePeriod, type UsageRecord } from './projec
 
 const PAGE_SIZE = 1000;
 
-export async function loadProjectUsageData(companyId: string, from: string, through: string) {
+export async function loadProjectUsageData(companyId: string, from: string, through: string, projectId: string | null = null) {
   const period = usagePeriod(from, through);
   // Filter dates AFTER choosing each source record's latest mirror, so a moved/deleted
   // entry cannot revive an older copy. UTC dates match the field source's work dates.
@@ -17,6 +17,7 @@ export async function loadProjectUsageData(companyId: string, from: string, thro
         WITH latest AS (
           SELECT DISTINCT ON (t."procoreProjectId", COALESCE(t."procoreId", 'local:' || t.id)) t.*
           FROM "TimecardEntry" t WHERE t."procoreCompanyId" = ${companyId}
+            AND (${projectId}::text IS NULL OR t."procoreProjectId" = ${projectId})
           ORDER BY t."procoreProjectId", COALESCE(t."procoreId", 'local:' || t.id),
             COALESCE(t."procoreUpdatedAt", t."updatedAt") DESC, t."updatedAt" DESC, t.id DESC
         )
@@ -33,6 +34,7 @@ export async function loadProjectUsageData(companyId: string, from: string, thro
         WITH latest AS (
           SELECT DISTINCT ON (p."procoreProjectId", COALESCE(p."procoreId", 'local:' || p.id)) p.*
           FROM "ProductivityLog" p WHERE p."procoreCompanyId" = ${companyId}
+            AND (${projectId}::text IS NULL OR p."procoreProjectId" = ${projectId})
           ORDER BY p."procoreProjectId", COALESCE(p."procoreId", 'local:' || p.id),
             COALESCE(p."procoreUpdatedAt", p."updatedAt") DESC, p."updatedAt" DESC, p.id DESC
         )
@@ -72,13 +74,13 @@ export async function loadProjectUsageData(companyId: string, from: string, thro
     }
   }
   const [projects, timecards, logs] = await Promise.all([
-    prisma.pmcProject.findMany({ where: { companyId }, select: { procoreProjectId: true, projectName: true, projectNumber: true, customer: true, status: true } }),
+    prisma.pmcProject.findMany({ where: { companyId, ...(projectId ? { procoreProjectId: projectId } : {}) }, select: { procoreProjectId: true, projectName: true, projectNumber: true, customer: true, status: true } }),
     read('Timecard'), read('Daily log'),
   ]);
   return { period, projects, records: [...timecards, ...logs] };
 }
 
-export async function loadProjectUsageReport(companyId: string, from: string, through: string) {
-  const { period, projects, records } = await loadProjectUsageData(companyId, from, through);
+export async function loadProjectUsageReport(companyId: string, from: string, through: string, projectId: string | null = null) {
+  const { period, projects, records } = await loadProjectUsageData(companyId, from, through, projectId);
   return buildProjectUsageReport(companyId, period, projects, records);
 }

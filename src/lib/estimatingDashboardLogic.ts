@@ -184,6 +184,21 @@ export function selectClosestPopulatedEstimate<T extends EstimateProposalCandida
   })[0] ?? null;
 }
 
+/** Bid Board stats.total identifies the primary estimate. The proposal's
+ * include_in_primary_estimate flag describes alternates, not this selection. */
+export function selectBoardEstimate<T extends EstimateProposalCandidate>(proposals: T[], boardPayload: unknown) {
+  const stats = recordValue(recordValue(boardPayload).stats);
+  const hasPrimaryTotal = Object.prototype.hasOwnProperty.call(stats, "total");
+  const total = numericValue(stats.total);
+  const candidates = proposals.map(proposal => ({
+    ...proposal,
+    isPrimaryEstimate: hasPrimaryTotal && proposalType(proposal) === "ESTIMATE"
+      && Math.abs(numericValue(recordValue(proposal.payload).total) - total) < 0.01,
+  }));
+  return selectEstimateProposal(candidates, { requirePrimary: hasPrimaryTotal })
+    ?? (hasPrimaryTotal ? selectClosestPopulatedEstimate(candidates, total) : null);
+}
+
 const LABOR_CODE_GROUPS: Record<string, string> = {
   "01-300-10-20": "PM",
   "01-300-10-30": "Travel Labor",

@@ -24,7 +24,7 @@ export type UsageLine = ProjectIdentity & {
   concreteCy: number; rebarTons: number; rebarUnconvertedEntries: number;
 };
 export type UsageSummary = ProjectIdentity & { timecardHours: number; dailyLogHours: number; subcontractorHours: number; materialLines: number; reviewLines: number;
-  concreteCy: number; rebarTons: number; rebarUnconvertedEntries: number };
+  concreteCy: number; concreteEntries: number; rebarTons: number; rebarUnconvertedEntries: number };
 export type ProjectUsageReport = UsagePeriod & {
   companyId: string; loadedAt: string; latestMirrorUpdate: string | null;
   projects: UsageSummary[]; labor: UsageLine[]; materials: UsageLine[]; other: UsageLine[]; review: UsageLine[];
@@ -109,7 +109,7 @@ export function buildProjectUsageReport(companyId: string, period: UsagePeriod, 
     const key = projectId || '';
     if (!summaries.has(key)) summaries.set(key, { projectId: key, projectName: key ? `Project ${key} (not in project directory)` : 'Missing project ID',
       projectNumber: '', customer: '', status: '', timecardHours: 0, dailyLogHours: 0, subcontractorHours: 0, materialLines: 0, reviewLines: 0,
-      concreteCy: 0, rebarTons: 0, rebarUnconvertedEntries: 0 });
+      concreteCy: 0, concreteEntries: 0, rebarTons: 0, rebarUnconvertedEntries: 0 });
     return summaries.get(key)!;
   }
   for (const row of projects) Object.assign(project(row.procoreProjectId), {
@@ -148,6 +148,7 @@ export function buildProjectUsageReport(companyId: string, period: UsagePeriod, 
       const pump = /\b(?:pumps?|pumping)\b/i.test([row.description, row.logDescription].filter(Boolean).join(' / '));
       if (unit === 'CY' && classifyProductivityCompletionLine({ ...row, uom: unit }) === 'concrete' && !pump) {
         summary.concreteCy += row.quantity!;
+        summary.concreteEntries++;
         group.concreteCy += row.quantity!;
       }
       const rebarDescription = rebarUsageDescription([row.description, row.logDescription].filter(Boolean).join(' / '), row.costCode);

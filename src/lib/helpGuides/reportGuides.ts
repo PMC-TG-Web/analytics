@@ -6,6 +6,7 @@ export const reportGuides = [
     purpose:'Job closeout gives the office one reconciliation for each completed Field Productivity review.',
     steps:[
       {title:'Select the job',body:'Choose a PM-reviewed project. Check the report time and QBO project ID. The desktop checks for new reviews and refresh requests every 15 minutes while signed in.'},
+      {title:'Find jobs needing office review',body:'Jobs checked Office reviewed in Analytics have green cards at the bottom of the list. Each group shows the newest PM review first. Select Hide office reviewed to see the remaining jobs. Clear the check in Analytics to move a job back. The list refreshes when you return to this tab and every minute while it is open.'},
       {title:'Check the source documents',body:'Expand Bills and direct costs, AIA applications, invoices and credit memos, and the change orders. For Needs AIA evidence, read the reason beside the folder. If the folder is missing, paste its File Explorer path or the part after AIA Documents, then select Refresh from sources.'},
       {title:'Zero the remaining forecast',body:'Open Review editable rows under Forecast to Complete and check the amounts and methods. Owners, administrators and employees granted forecast approval can select Approve and zero Forecast to Complete. The desktop sets those forecasts to Lump Sum Manual Entry at $0.00, verifies them in Procore and refreshes the report. Rows already at zero are skipped. A changed nonzero amount or method requires a fresh review. Unbudgeted rows appear separately because Procore requires a budget line to edit the forecast.'},
       {title:'Record the decision',body:'Approve any remaining cleanup in Analytics, apply approved row deletions in Procore and refresh. Explain any accepted differences in the review note and sign off the refreshed report.'},
@@ -573,7 +574,7 @@ const productivityDetails = {
     { title: 'Mark office cleanup complete', body: [
       'Check **Office reviewed** in the job header when cleanup is finished. Everyone sees the saved check. You can use it at any field review stage.',
       'Under **Office review**, **All jobs** puts checked jobs last, with each group in alphabetical order. Choose **Needs office review** to hide checked jobs, or **Office reviewed** to see just those jobs.',
-      'To put a job back on the cleanup list, clear its checkbox. The field handoff, Procore task and Job closeout queue are managed through the field review button.',
+      'For jobs on the **Job closeout** screen, this same check turns the project card green and moves it to the bottom of that list. Clear the checkbox to put the job back with those needing review. The field review button handles the handoff to Job closeout.',
     ] },
     { title: 'Mark a finished project field reviewed', body: [
       'The button at the right of each project’s header shows where the project stands: **Waiting for Complete**, **Review** with a date, **□ Mark reviewed** or **✓ Reviewed**.',

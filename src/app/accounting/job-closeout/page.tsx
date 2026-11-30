@@ -31,6 +31,7 @@ type Project = {
   projectNumber: string;
   cycle: number;
   reviewedAt: string;
+  officeReviewed: boolean;
   canZeroForecast?: boolean;
   run: null | {
     id: string;
@@ -364,15 +365,27 @@ function Review({ job, reload }: { job: Project; reload: () => void }) {
 }
 export default function JobCloseoutPage() {
   const [queue, setQueue] = useState<Project[]>([]),
-    [selected, setSelected] = useState(''),
+    [preferredProject, setPreferredProject] = useState(''),
+    [hideOfficeReviewed, setHideOfficeReviewed] = useState(false),
     [job, setJob] = useState<Project>(null),
     [error, setError] = useState(''),
     [tick, setTick] = useState(0),
     [loaded, setLoaded] = useState(false);
+  const visibleJobs = hideOfficeReviewed ? queue.filter((row) => !row.officeReviewed) : queue;
+  const selected = visibleJobs.some((row) => row.projectId === preferredProject)
+    ? preferredProject
+    : visibleJobs[0]?.projectId || '';
   const reload = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
     const timer = setInterval(reload, 60000);
-    return () => clearInterval(timer);
+    const refreshOnReturn = () => {
+      if (document.visibilityState === 'visible') reload();
+    };
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshOnReturn);
+    };
   }, [reload]);
   useEffect(() => {
     const abort = new AbortController();
@@ -381,7 +394,7 @@ export default function JobCloseoutPage() {
         setQueue(rows);
         setLoaded(true);
         setError('');
-        setSelected(
+        setPreferredProject(
           (prev) =>
             rows.find((r) => r.projectId === (prev || new URLSearchParams(window.location.search).get('project')))
               ?.projectId ||
@@ -423,18 +436,28 @@ export default function JobCloseoutPage() {
       <div className="grid items-start gap-6 md:grid-cols-[16rem_minmax(0,1fr)]">
         <aside>
           <h2 className="mb-2 font-semibold">PM-reviewed jobs</h2>
+          {queue.length > 0 && (
+            <label className="mb-3 flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" checked={hideOfficeReviewed} onChange={(e) => setHideOfficeReviewed(e.target.checked)} />
+              Hide office reviewed
+            </label>
+          )}
           {!queue.length && <p>{loaded ? 'No PM-reviewed jobs.' : 'Loading jobs…'}</p>}
-          {queue.map((r) => (
+          {queue.length > 0 && !visibleJobs.length && <p>All listed jobs are office reviewed.</p>}
+          {visibleJobs.map((r) => (
             <button
               key={r.projectId}
-              onClick={() => setSelected(r.projectId)}
+              onClick={() => setPreferredProject(r.projectId)}
               aria-pressed={selected === r.projectId}
               className={
-                'mb-1 block w-full rounded p-2 text-left ' +
-                (selected === r.projectId ? 'bg-slate-800 text-white' : 'border')
+                'mb-1 block w-full rounded border p-2 text-left ' +
+                (r.officeReviewed
+                  ? 'border-emerald-400 bg-emerald-50 text-emerald-950 aria-pressed:border-emerald-800 aria-pressed:bg-emerald-800 aria-pressed:text-white'
+                  : 'aria-pressed:border-slate-800 aria-pressed:bg-slate-800 aria-pressed:text-white')
               }
             >
               <span className="block font-medium">{r.projectName}</span>
+              {r.officeReviewed && <span className="block text-xs font-semibold">✓ Office reviewed</span>}
               <span className="text-xs">{states[r.run?.state] || 'Waiting for desktop'}</span>
             </button>
           ))}

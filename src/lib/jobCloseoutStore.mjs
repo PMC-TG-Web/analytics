@@ -27,14 +27,23 @@ export async function closeoutQueue(db, companyId, projectId = null) {
     },
     orderBy: { reviewedAt: 'desc' },
   });
-  return reviews.map(({ closeouts, completionCount, ...review }) => {
+  if (!reviews.length) return [];
+  const marks = await db.productivityOfficeReview.findMany({
+    where: { companyId, projectId: { in: reviews.map((review) => review.projectId) }, reviewed: true },
+    select: { projectId: true },
+  });
+  const reviewedIds = new Set(marks.map((mark) => mark.projectId));
+  const jobs = reviews.map(({ closeouts, completionCount, ...review }) => {
     const run = closeouts[0]?.cycle === completionCount ? closeouts[0] : null;
     return {
       ...review,
+      officeReviewed: reviewedIds.has(review.projectId),
       cycle: completionCount,
       run: run?.report?.forecastSourceRunId ? { ...run, forecastRequested: true, report: null } : run,
     };
   });
+  // Stable sort keeps newest PM reviews first within both groups.
+  return jobs.sort((a, b) => Number(a.officeReviewed) - Number(b.officeReviewed));
 }
 
 export async function discoverCloseouts(db, companyId) {

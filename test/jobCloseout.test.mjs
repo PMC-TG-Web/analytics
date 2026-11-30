@@ -1,10 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { budgetReview, buildCloseout, compareApplications, compareBills } from '../src/lib/jobCloseout.mjs';
-import { changeCloseout, closeoutFolder, CloseoutFolderError } from '../src/lib/jobCloseoutStore.mjs';
+import { changeCloseout, closeoutFolder, CloseoutFolderError, closeoutQueue } from '../src/lib/jobCloseoutStore.mjs';
 import { readApplication } from '../scripts/lib/jobCloseoutAia.mjs';
 import { apiPagePermissions } from '../src/lib/independentPagePermissions.js';
 import { resolvePermissionForPath } from '../src/lib/permissionRoutes.js';
+
+test('closeout cards use the shared office mark and keep PM review order within each group', async () => {
+  const reviews = ['4', '3', '2', '1'].map((projectId) => ({
+    projectId, projectName: 'Warehouse', completionCount: 1, status: 'completed',
+    reviewedAt: new Date('2026-11-0' + projectId), closeouts: [{ cycle: 1, state: 'ready' }],
+  }));
+  const marks = new Map([['4', true], ['3', false], ['2', true], ['99', true]]);
+  const db = {
+    productivityProjectReview: { async findMany({ where, orderBy }) {
+      assert.equal(where.companyId, 'company');
+      assert.equal(where.status, 'completed');
+      assert.deepEqual(orderBy, { reviewedAt: 'desc' });
+      return reviews.filter(r => !where.projectId || r.projectId === where.projectId);
+    } },
+    productivityOfficeReview: { async findMany({ where }) {
+      assert.equal(where.companyId, 'company');
+      assert.equal(where.reviewed, true);
+      return where.projectId.in.filter(id => marks.get(id)).map(projectId => ({ projectId }));
+    } },
+  };
+  const read = async (id) => (await closeoutQueue(db, 'company', id)).map(job => [job.projectId, job.officeReviewed]);
+  assert.deepEqual(await read(), [['3', false], ['1', false], ['4', true], ['2', true]]);
+  assert.deepEqual(await read('4'), [['4', true]]);
+  assert.deepEqual(await read('99'), []);
+  marks.set('4', false);
+  assert.deepEqual(await read(), [['4', false], ['3', false], ['1', false], ['2', true]]);
+});
 
 const zeros = Object.fromEntries(
   [

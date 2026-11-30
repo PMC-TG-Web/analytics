@@ -24,7 +24,7 @@ import {
   commitmentMakerLineCreatePayload,
   commitmentMakerLineAmount,
   commitmentMakerOwnedLineItemsFromAudit,
-  commitmentMakerRequiresMaterialCode,
+  isCommitmentMakerCubicYard,
   commitmentMakerSourceWbsCandidate,
   commitmentMakerVendorIsAssignedToProject,
   consolidateCommitmentMakerLineItems,
@@ -1100,7 +1100,8 @@ async function buildPlan(params: {
     validationErrors.push(`${COMMITMENT_MAKER_VENDOR_NAME} resolved to inconsistent company and project vendor IDs.`);
   }
 
-  const wbsIndex = buildWbsIndex(wbsRecords);
+  const projectWbsIndex = buildWbsIndex(wbsRecords);
+  const wbsIndex = new Map(projectWbsIndex);
   if (params.useSynchronizedData) {
     for (const line of params.groups.flatMap((group) => group.lineItems)) {
       const sourceCandidate = commitmentMakerSourceWbsCandidate(line);
@@ -1152,10 +1153,11 @@ async function buildPlan(params: {
         plannedLines.push({ ...line, wbsCodeId: null, wbsFlatCode: null });
         continue;
       }
-      const match = resolveWbs(line, wbsIndex);
+      const cubicYards = isCommitmentMakerCubicYard(line.uom);
+      const match = resolveWbs(line, cubicYards ? projectWbsIndex : wbsIndex);
       if (!match) {
-        if (commitmentMakerRequiresMaterialCode(line.uom)) {
-          validationErrors.push(`Group "${group.name}": "${line.description}" uses CY and requires exactly one ${line.costCode}.M Budget Code in this project's budget/WBS. ${PROJECT_BUDGET_CODE_HELP}`);
+        if (cubicYards) {
+          validationErrors.push(`Group "${group.name}": "${line.description}" uses CY. Check ${line.costCode}.M (Materials) or ${line.costCode}.CON (Concrete) in the project budget/WBS. Either type is valid, and the selected code must have one match. ${PROJECT_BUDGET_CODE_HELP}`);
           plannedLines.push({ ...line, wbsCodeId: null, wbsFlatCode: null });
           continue;
         }

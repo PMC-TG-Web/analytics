@@ -23,15 +23,28 @@ import {
   selectCommitmentMakerWbsCandidate,
 } from '../src/lib/procore/commitmentMaker.ts';
 
-test('CY requires exactly one real M code, overriding source IDs and all fallbacks', () => {
+test('CY accepts project Materials and Concrete codes and rejects other types', () => {
   const candidate = (id, type) => ({ id, costCode: '03-300-00-20', costType: type, flatCode: `03-300-00-20.${type}` });
   const other = candidate('other', 'O');
   const material = candidate('material', 'M');
-  for (const uom of ['cy', 'CY', ' Cy ', 'cu yd']) {
+  const concrete = candidate('concrete', 'CON');
+  for (const uom of ['cy', 'CY', ' Cy ', 'cu yd', 'cu_yd', 'cu. yd.', 'cubic yards', 'cubicyards']) {
+    assert.equal(selectCommitmentMakerWbsCandidate([concrete], 'Materials', 'other', uom), concrete);
+    assert.equal(selectCommitmentMakerWbsCandidate([material], 'Concrete', null, uom), material);
     assert.equal(selectCommitmentMakerWbsCandidate([other, material], 'O', 'other', uom)?.id, 'material');
-    assert.equal(selectCommitmentMakerWbsCandidate([other], 'O', 'other', uom), null);
-    assert.equal(selectCommitmentMakerWbsCandidate([material, candidate('duplicate', 'M')], 'M', 'material', uom), null);
+    assert.equal(selectCommitmentMakerWbsCandidate([other, candidate('commitment', 'C')], 'O', 'other', uom), null);
     assert.equal(selectCommitmentMakerWbsCandidate([], 'M', null, uom), null);
+  }
+  for (const candidates of [[material, concrete], [concrete, material]]) {
+    assert.equal(selectCommitmentMakerWbsCandidate(candidates, 'Concrete', material.id, 'cy'), concrete);
+    for (const type of ['Materials', '', 'O']) {
+      assert.equal(selectCommitmentMakerWbsCandidate(candidates, type, concrete.id, 'cy'), material);
+    }
+  }
+  for (const [preferred, alternate] of [[concrete, material], [material, concrete]]) {
+    const duplicates = [preferred, candidate('duplicate', preferred.costType)];
+    assert.equal(selectCommitmentMakerWbsCandidate([...duplicates, alternate], preferred.costType, preferred.id, 'cy'), null);
+    assert.equal(selectCommitmentMakerWbsCandidate(duplicates, alternate.costType, preferred.id, 'cy'), null);
   }
   assert.equal(selectCommitmentMakerWbsCandidate([other, material], 'O', 'other', 'ea')?.id, 'other');
   assert.equal(commitmentMakerSourceWbsCandidate({ costCode: other.costCode, costType: 'O',
@@ -50,21 +63,34 @@ test('laser screeding preserves LS and never falls back to equipment or commitme
   assert.equal(selectCommitmentMakerWbsCandidate([candidate('LS'), { ...candidate('LS'), id: 'duplicate' }], 'LS'), null);
 });
 
-test('combined CY lines submit the M WBS ID with unchanged descriptions and totals', () => {
+test('combined CY lines submit the available Materials or Concrete WBS ID with unchanged descriptions and totals', () => {
   const line = { costCode: '03-300-00-20', costType: 'O', description: '4500 Psi Kinsley Concrete',
     quantity: 48, uom: 'cy', unitCost: 140.98, subtotalOverride: null };
   const [group] = combineCommitmentMakerGroups([
     { name: 'A', lineItems: [line] }, { name: 'B', lineItems: [{ ...line, quantity: 2, unitCost: 150 }] },
   ], ['A', 'B'], 'Combined');
   const combined = group.lineItems[0];
-  const match = selectCommitmentMakerWbsCandidate([
-    { id: 'material', costCode: line.costCode, costType: 'M', flatCode: `${line.costCode}.M` },
-  ], combined.costType, combined.sourceWbsCodeId, combined.uom);
-  const payload = commitmentMakerLineCreatePayload({ ...combined, wbsCodeId: match.id });
-  assert.equal(payload.wbs_code_id, 'material');
-  assert.equal(payload.description, line.description);
-  assert.equal(payload.quantity, 50);
-  assert.equal(payload.amount, 7067.04);
+  for (const type of ['M', 'CON']) {
+    const match = selectCommitmentMakerWbsCandidate([
+      { id: `project-${type}`, costCode: line.costCode, costType: type, flatCode: `${line.costCode}.${type}` },
+    ], combined.costType, combined.sourceWbsCodeId, combined.uom);
+    const payload = commitmentMakerLineCreatePayload({ ...combined, wbsCodeId: match.id });
+    assert.equal(payload.wbs_code_id, `project-${type}`);
+    assert.equal(payload.description, line.description);
+    assert.equal(payload.quantity, 50);
+    assert.equal(payload.amount, 7067.04);
+  }
+});
+
+test('workbook CY lines preserve an explicit Concrete suffix when the Cost Type column is blank', () => {
+  const { groups } = parseCommitmentMakerRows([
+    ['Budget Code', 'Cost Type', 'Description', 'Quantity', 'UOM', 'Unit Price'],
+    ['03-300-20-20.CON - SOG', '', '3500 PSI', 2, 'cy', 100],
+    ['03-300-30-20.CON', 'Materials', '4500 PSI', 3, 'cu yd', 150],
+  ]);
+  assert.deepEqual(groups[0].lineItems.map(line => [line.costCode, line.costType]), [
+    ['03-300-20-20', 'CON'], ['03-300-30-20', 'M'],
+  ]);
 });
 
 test('blocks a commitment line when its required Procore Budget Code is missing', () => {

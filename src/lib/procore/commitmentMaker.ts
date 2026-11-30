@@ -514,10 +514,11 @@ export function parseCommitmentMakerRows(
 
       if (hourly) uom = "hours";
       description = suffixDescription(description, originalBudgetCode);
+      const columnType = costTypeIndex === -1 ? "" : normalizeCommitmentMakerCostType(row[costTypeIndex]);
+      const concreteCode = isCommitmentMakerCubicYard(uom) && /^\.CON\b/i.test(originalBudgetCode.slice(costCode.length));
       parsedLineItems.push({
         costCode,
-        costType: (costTypeIndex === -1 ? "" : normalizeCommitmentMakerCostType(row[costTypeIndex]))
-          || COMMITMENT_MAKER_COST_TYPE,
+        costType: columnType || (concreteCode ? "CON" : COMMITMENT_MAKER_COST_TYPE),
         description,
         quantity,
         uom,
@@ -576,16 +577,14 @@ export function normalizeCommitmentMakerCostType(value: unknown): string {
 
 const COMMITMENT_MAKER_FALLBACK_COST_TYPES = ["O", "C"];
 
-export function commitmentMakerRequiresMaterialCode(uom: string): boolean {
-  return ["cy", "cu yd", "cu_yd", "cu. yd.", "cubic yard", "cubic yards"].includes(uom.trim().toLowerCase());
+export function isCommitmentMakerCubicYard(uom: string): boolean {
+  return ["cy", "cuyd", "cubicyard", "cubicyards"].includes(uom.toLowerCase().replace(/[.\s_]+/g, ""));
 }
 
 export function commitmentMakerSourceWbsCandidate(
   line: CommitmentMakerLineItem,
 ): CommitmentMakerWbsCandidate | null {
-  // CY must resolve against the project's actual .M code, never a synthetic
-  // candidate made from the source line's old cost type or WBS ID.
-  if (commitmentMakerRequiresMaterialCode(line.uom)) return null;
+  if (isCommitmentMakerCubicYard(line.uom)) return null;
   const id = String(line.sourceWbsCodeId || "").trim();
   const costCode = String(line.costCode || "").trim().toUpperCase().split(".")[0];
   const costType = canonicalCostType(line.costType) || COMMITMENT_MAKER_COST_TYPE;
@@ -612,18 +611,20 @@ export function selectCommitmentMakerWbsCandidate<T extends CommitmentMakerWbsCa
   sourceWbsCodeId?: string | null,
   uom?: string,
 ): T | null {
-  if (commitmentMakerRequiresMaterialCode(uom || "")) {
-    const material = candidates.filter((candidate) => (
-      candidate.flatCode.trim().toUpperCase().endsWith(".M")
-    ));
-    return material.length === 1 ? material[0] : null;
+  const requested = canonicalCostType(requestedCostType);
+  if (isCommitmentMakerCubicYard(uom || "")) {
+    const suffixes = requested === "CON" ? [".CON", ".M"] : [".M", ".CON"];
+    for (const suffix of suffixes) {
+      const matches = candidates.filter(candidate => candidate.flatCode.trim().toUpperCase().endsWith(suffix));
+      if (matches.length) return matches.length === 1 ? matches[0] : null;
+    }
+    return null;
   }
   const sourceId = String(sourceWbsCodeId || "").trim();
   if (sourceId) {
     const sourceMatch = candidates.find((candidate) => String(candidate.id) === sourceId);
     if (sourceMatch) return sourceMatch;
   }
-  const requested = canonicalCostType(requestedCostType);
   const typed = candidates.filter((candidate) => canonicalCostType(candidate.costType) === requested);
   if (typed.length === 1) return typed[0];
   if (typed.length > 1) return null;

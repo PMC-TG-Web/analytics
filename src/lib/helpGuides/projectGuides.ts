@@ -590,7 +590,7 @@ export const projectGuides = [
     ],
   }),
   defineGuide('commitment-maker', {
-    updated: '2026-11-13',
+    updated: '2026-11-30',
     purpose: 'Create purchase orders in Procore without typing each line by hand. The page reads a project’s estimate, or the lines of an approved change order, shows you exactly what it will create, checks every line against the project’s budget codes, and then creates the purchase orders in Procore as Approved. Unlike most pages here, the final button changes Procore, so read the preview carefully. Open the page with the **Commitment Maker** button on the Commitments page.',
     steps: [
       {
@@ -620,6 +620,7 @@ export const projectGuides = [
           'The badge reads **Ready to create** or **Creation blocked**.',
           'The boxes show the number of **POs**, **Line items**, the **Total**, **Source rows** and **Rows excluded**.',
           'Each proposed purchase order is a row marked **New PO**, **Resume existing** or **Append lines**. Click the row to see its lines: **Budget Code**, **Description**, **Quantity**, **UOM**, **Unit Cost** and **Amount**.',
+          'Cubic-yard (CY) lines accept **Materials (.M)** or **Concrete (.CON)** for the same cost code. If the project has both, the preview uses the source line’s type and defaults to .M when the source specifies neither. If only one type is available, it uses that type. Duplicate matches for the selected type block creation.',
           'A red box headed **Fix these items before creating** lists what is wrong. Correct it in Procore or in the workbook, then preview again.',
           'A yellow box lists warnings. They do not block creation, but read them.',
         ],

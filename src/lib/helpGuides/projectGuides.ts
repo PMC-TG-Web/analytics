@@ -590,7 +590,7 @@ export const projectGuides = [
     ],
   }),
   defineGuide('commitment-maker', {
-    updated: '2026-11-30',
+    updated: '2026-12-01',
     purpose: 'Create purchase orders in Procore without typing each line by hand. The page reads a project’s estimate, or the lines of an approved change order, shows you exactly what it will create, checks every line against the project’s budget codes, and then creates the purchase orders in Procore as Approved. Unlike most pages here, the final button changes Procore, so read the preview carefully. Open the page with the **Commitment Maker** button on the Commitments page.',
     steps: [
       {
@@ -648,7 +648,7 @@ export const projectGuides = [
       'Approved change order: the lines of a change order that is approved in Procore now. Lines with no usable quantity, cost or budget code are left out.',
       'During preview the page checks the project’s budget codes, existing purchase orders and vendors in Procore, so each line can be given a valid budget code.',
       'Every purchase order is made out to Paradise Masonry, LLC and ends with the status Approved. If that vendor is not yet on the project, it is added first.',
-      'After a change order is used, two follow-up tasks are created in Procore by themselves: one for Shelly Swinehart and one for the project manager.',
+      'Only an approved Prime Contract Change Order (PCCO) triggers follow-up tasks. The project manager gets one task to verify the PCCO in commitments. Shelly Swinehart gets a separate AIA billing task. Both are due the day they are created, even if the purchase order is created later.',
     ],
     terms: [
       ['Commitment / PO', 'A commitment is an agreement to buy. A purchase order (PO) is the Procore record of it.'],

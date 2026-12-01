@@ -430,21 +430,19 @@ test("missing potential-change-order child lines are warnings, not project error
   assert.match(route, /potential:\$\{changeOrderId\} lines skipped/);
 });
 
-test("change-order sync queues verification before persisting an approval transition", async () => {
+test("change-order sync mirrors PCOs and queues tasks before persisting a PCCO approval transition", async () => {
   const route = await readFile(
     new URL("../src/app/api/procore/sync/change-order-packages/route.ts", import.meta.url),
     "utf8",
   );
-  const transitionCheck = route.indexOf("await enqueueTasksOnApprovalTransition");
-  const potentialUpsert = route.indexOf("const persistedId = await upsertPotentialChangeOrder", transitionCheck);
-  const packageTransitionCheck = route.indexOf("await enqueueTasksOnApprovalTransition", transitionCheck + 1);
+  const potentialUpsert = route.indexOf("const persistedId = await upsertPotentialChangeOrder");
+  const packageTransitionCheck = route.indexOf("await enqueueTasksOnApprovalTransition");
   const packageUpsert = route.indexOf("await upsertChangeOrderPackage", packageTransitionCheck);
 
-  assert.ok(transitionCheck > 0 && potentialUpsert > transitionCheck);
+  assert.ok(potentialUpsert > 0);
   assert.ok(packageTransitionCheck > potentialUpsert && packageUpsert > packageTransitionCheck);
-  assert.match(route, /sourceKind: params.sourceKind/);
   assert.match(route, /sourceKind: "change_order_package"/);
-  assert.match(route, /sourceKind: "potential_change_order"/);
+  assert.doesNotMatch(route, /sourceKind: "potential_change_order"/);
 });
 
 test("webhook processing handles approved PCO and prime change-order resources", async () => {
@@ -455,9 +453,11 @@ test("webhook processing handles approved PCO and prime change-order resources",
   assert.match(route, /resource\.includes\('potential change order'\)/);
   assert.match(route, /resource\.includes\('prime contract change order'\)/);
   assert.match(route, /return handleChangeOrderEvent\(event\)/);
-  assert.match(route, /sourceKind: params.sourceKind/);
   assert.match(route, /sourceKind: "change_order_package"/);
-  assert.match(route, /sourceKind: "potential_change_order"/);
+  const pcoBranch = route.slice(route.indexOf("if (isPotentialChangeOrderResource(resource))"), route.indexOf("const stored = await prisma.procoreChangeOrderPackage.findUnique"));
+  assert.match(pcoBranch, /await upsertPotentialChangeOrder/);
+  assert.doesNotMatch(pcoBranch, /enqueueApprovedChangeOrderTasks/);
+  assert.match(route, /await enqueueApprovedChangeOrderTasks\(\{ companyId, projectId, record: packageRecord \}\)/);
   assert.match(route, /isApprovedChangeOrderStatus\(params\.record\.status\)/);
 });
 
@@ -573,20 +573,17 @@ test("webhook processing routes RFI, Task Item, Meeting, and Change Event events
   assert.match(sync, /await deletePmDashboardActionItem\(ref\);\s*return \{ outcome: "deleted" \};/);
 });
 
-test("approval polling queues verification before persisting newly approved headers", async () => {
+test("approval polling queues tasks before persisting newly approved PCCOs", async () => {
   const route = await readFile(
     new URL("../src/app/api/cron/change-order-approvals/route.ts", import.meta.url),
     "utf8",
   );
-  const potentialQueue = route.indexOf("await enqueueCommitmentMakerApprovalTasks", route.indexOf("persistPotentialChangeOrder"));
-  const potentialPersist = route.indexOf("await upsertPotentialChangeOrder", potentialQueue);
   const packageQueue = route.indexOf("await enqueueCommitmentMakerApprovalTasks", route.indexOf("persistChangeOrderPackage"));
   const packagePersist = route.indexOf("await upsertChangeOrderPackage", packageQueue);
 
-  assert.ok(potentialQueue > 0 && potentialPersist > potentialQueue);
-  assert.ok(packageQueue > potentialPersist && packagePersist > packageQueue);
+  assert.ok(packageQueue > 0 && packagePersist > packageQueue);
   assert.match(route, /sourceKind: "change_order_package"/);
-  assert.match(route, /sourceKind: "potential_change_order"/);
+  assert.doesNotMatch(route, /sourceKind: "potential_change_order"/);
   assert.doesNotMatch(route, /line_items/);
   assert.match(route, /seedChangeOrderApprovalQueue/);
   assert.match(route, /acquireProcoreWorker/);

@@ -82,7 +82,8 @@ test('approval polling uses Commitment Maker credentials while retaining the Ana
   assert.deepEqual(f.releases, [{ owner: 'analytics-sync', lease: 'lease' }]);
   assert.equal(f.finished[0].nextRunMinutes, 90);
   assert.equal(f.finished[0].result.connection, 'commitment-maker');
-  assert.deepEqual(f.actions, ['potential_change_order', 'persist-potential', 'change_order_package', 'persist-package']);
+  assert.deepEqual(f.actions, ['persist-potential', 'change_order_package', 'persist-package']);
+  assert.equal(result.potentialChangeOrdersScanned, 1);
 });
 
 test('Commitment Maker throttling defers with its original deadline and releases the data lease', async () => {

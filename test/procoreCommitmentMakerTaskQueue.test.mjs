@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import vm from "node:vm";
 
-function loadModule(prisma = {}) {
+function loadModule(prisma = {}, runTasks = async () => ({})) {
   const source = fs.readFileSync("src/lib/procoreCommitmentMakerTaskQueue.ts", "utf8");
   const output = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -13,7 +13,7 @@ function loadModule(prisma = {}) {
   const require = (id) => {
     if (id === "@/lib/prisma") return { prisma };
     if (id === "@/lib/procoreCommitmentMakerTaskRunner") {
-      return { runCommitmentMakerChangeOrderTasks: async () => ({}) };
+      return { runCommitmentMakerChangeOrderTasks: runTasks };
     }
     throw new Error(`Unexpected import: ${id}`);
   };
@@ -48,6 +48,7 @@ test("maker durably queues follow-up tasks before best-effort background dispatc
 
   assert.ok(queue > 0);
   assert.ok(dispatch > queue);
+  assert.match(source.slice(0, queue), /if \(!failure && sourceChangeOrder\?\.sourceKind === "change_order_package"\) \{\s*try \{\s*$/);
   assert.match(source.slice(queue, dispatch), /taskKinds: \["aia_billing"\]/);
   assert.doesNotMatch(source, /ensureCommitmentMakerChangeOrderTasks/);
   assert.match(source.slice(dispatch, dispatch + 500), /AbortSignal\.timeout\(3_000\)/);
@@ -75,6 +76,8 @@ test("PCCO approval queues billing independently of verification without a commi
   const saved = new Map();
   const { enqueueCommitmentMakerApprovalTasks } = loadModule({
     procoreSyncProjectState: { upsert: async (args) => {
+      assert.equal("lockedBy" in args.update, false);
+      assert.equal("lockedUntil" in args.update, false);
       saved.set(args.where.companyId_projectId_dataset.dataset, args.create);
     } },
   });
@@ -86,21 +89,65 @@ test("PCCO approval queues billing independently of verification without a commi
   assert.equal(saved.size, 2);
   for (const kind of ["aia_billing", "commitment_verification"]) {
     const job = saved.get(`commitment_maker_tasks:42:${kind}`);
+    assert.equal(job.lastResult.sourceKind, "change_order_package");
     assert.deepEqual(Array.from(job.lastResult.taskKinds), [kind]);
     assert.equal(job.lastResult.commitmentChangeOrderId, undefined);
   }
 });
 
-test("PCO approval retains verification only, avoiding premature PCCO billing", async () => {
+test("PCO approval queues no tasks, including when its displayed number matches a PCCO", async () => {
   const saved = [];
   const { enqueueCommitmentMakerApprovalTasks } = loadModule({
     procoreSyncProjectState: { upsert: async (args) => saved.push(args.create) },
   });
   await enqueueCommitmentMakerApprovalTasks({ companyId: "company", projectId: "project",
-    changeOrder: { packageId: "43" }, userEmail: "worker@example.invalid",
+    changeOrder: { packageId: "43", number: "002" }, userEmail: "worker@example.invalid",
     sourceKind: "potential_change_order" });
-  assert.equal(saved.length, 1);
-  assert.deepEqual(Array.from(saved[0].lastResult.taskKinds), ["commitment_verification"]);
+  assert.equal(saved.length, 0);
+});
+
+test("the worker identifies legacy and manual sources before any Procore task or missing-PM alert", async () => {
+  for (const [potential, pcco, reason] of [
+    [{ changeOrderId: "43" }, null, "potential-change-order"],
+    [null, { status: "Approved" }, null],
+    [null, { status: "Pending" }, "inactive-or-unapproved-pcco"],
+    [null, { status: "Approved", missingFromSourceAt: new Date() }, "inactive-or-unapproved-pcco"],
+    [null, null, "unknown"],
+  ]) {
+    let runCount = 0;
+    let saved;
+    const { processNextCommitmentMakerTaskJob } = loadModule({
+      procoreSyncProjectState: {
+        findFirst: async () => ({ id: 2, companyId: "c", projectId: "p", failureCount: 0,
+          lastResult: { changeOrder: { packageId: "43", number: "002" } } }),
+        updateMany: async args => {
+          assert.ok(args.where.nextRunAt.lte);
+          return { count: 1 };
+        },
+        update: async args => { saved = args.data; },
+      },
+      procorePotentialChangeOrder: { findUnique: async ({ where }) => {
+        const key = where.companyId_projectId_changeOrderId;
+        assert.deepEqual([key.companyId, key.projectId, key.changeOrderId], ["c", "p", "43"]);
+        return potential;
+      } },
+      procoreChangeOrderPackage: { findUnique: async ({ where }) => {
+        const key = where.companyId_projectId_packageId;
+        assert.deepEqual([key.companyId, key.projectId, key.packageId], ["c", "p", "43"]);
+        return pcco;
+      } },
+    }, async () => { runCount++; return { success: true }; });
+    const result = await processNextCommitmentMakerTaskJob();
+    assert.equal(runCount, reason === null ? 1 : 0);
+    if (reason === "unknown") {
+      assert.equal(result.success, false);
+      assert.equal(saved.failureCount, 1);
+    } else {
+      assert.equal(result.success, true);
+      assert.equal(saved.nextRunAt.getUTCFullYear(), 9999);
+      assert.equal(saved.lastResult.taskResult.reason ?? null, reason);
+    }
+  }
 });
 
 test("partial approval enqueue failure propagates and safely resumes the same jobs", async () => {

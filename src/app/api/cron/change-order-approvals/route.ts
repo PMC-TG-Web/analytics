@@ -109,39 +109,6 @@ async function fetchAll(params: {
   return rows;
 }
 
-async function persistPotentialChangeOrder(params: {
-  companyId: string;
-  projectId: string;
-  record: JsonObject;
-}) {
-  const changeOrderId = text(params.record.id);
-  if (!changeOrderId) return false;
-  const previous = await prisma.procorePotentialChangeOrder.findUnique({
-    where: {
-      companyId_projectId_changeOrderId: {
-        companyId: params.companyId,
-        projectId: params.projectId,
-        changeOrderId,
-      },
-    },
-    select: { status: true },
-  });
-  if (isApprovedChangeOrderStatus(params.record.status)
-    && !isApprovedChangeOrderStatus(previous?.status)) {
-    const changeOrder = commitmentMakerChangeOrderContextFromRecord(params.record);
-    if (!changeOrder) return false;
-    await enqueueCommitmentMakerApprovalTasks({
-      companyId: params.companyId,
-      projectId: params.projectId,
-      changeOrder,
-      userEmail: "procore-change-order-approval-poll@pmcdecor.com",
-      sourceKind: "potential_change_order",
-    });
-  }
-  await upsertPotentialChangeOrder(params);
-  return true;
-}
-
 async function persistChangeOrderPackage(params: {
   companyId: string;
   projectId: string;
@@ -246,7 +213,7 @@ async function runPostInConnection(request: NextRequest) {
             pathForPage: (page) => `/rest/v1.0/potential_change_orders?project_id=${encodeURIComponent(project!.projectId)}&page=${page}&per_page=100`,
           });
           for (const record of potentialChangeOrders) {
-            if (await persistPotentialChangeOrder({ companyId, projectId: project.projectId, record })) {
+            if (await upsertPotentialChangeOrder({ companyId, projectId: project.projectId, record })) {
               potentialChangeOrdersScanned += 1;
             }
           }

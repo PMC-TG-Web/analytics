@@ -2147,12 +2147,13 @@ async function handleRequest(request: NextRequest) {
       !failure ? "completed" : (failure.rateLimited === true || failure.continuing === true) && failure.outcomeUnknown !== true ? "retryable" : "uncertain");
   }
   let tasksQueued = false;
-  if (!failure && sourceChangeOrder) {
+  if (!failure && sourceChangeOrder?.sourceKind === "change_order_package") {
     try {
       await enqueueCommitmentMakerTasks({
         companyId,
         projectId,
         changeOrder: sourceChangeOrder,
+        sourceKind: sourceChangeOrder.sourceKind,
         userEmail,
         taskKinds: ["aia_billing"],
       });

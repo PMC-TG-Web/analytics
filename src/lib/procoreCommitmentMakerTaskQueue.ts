@@ -11,6 +11,7 @@ const DATASET_PREFIX = "commitment_maker_tasks:";
 
 type TaskPayload = {
   changeOrder: CommitmentMakerChangeOrderContext;
+  sourceKind?: "change_order_package";
   userEmail: string;
   commitmentChangeOrderId?: string;
   taskKinds?: CommitmentMakerTaskKind[];
@@ -32,12 +33,14 @@ export async function enqueueCommitmentMakerTasks(params: {
   companyId: string;
   projectId: string;
   changeOrder: CommitmentMakerChangeOrderContext;
+  sourceKind?: "change_order_package";
   userEmail: string;
   commitmentChangeOrderId?: string;
   taskKinds?: CommitmentMakerTaskKind[];
 }) {
   const payload: TaskPayload = {
     changeOrder: params.changeOrder,
+    sourceKind: params.sourceKind,
     userEmail: params.userEmail,
     commitmentChangeOrderId: params.commitmentChangeOrderId,
     taskKinds: params.taskKinds,
@@ -59,8 +62,6 @@ export async function enqueueCommitmentMakerTasks(params: {
     },
     update: {
       nextRunAt: new Date(),
-      lockedUntil: null,
-      lockedBy: null,
       lastError: null,
       lastResult: payload as unknown as Prisma.InputJsonValue,
     },
@@ -69,16 +70,15 @@ export async function enqueueCommitmentMakerTasks(params: {
 
 /** Separate jobs let billing proceed even when PM verification cannot complete. */
 export async function enqueueCommitmentMakerApprovalTasks(params: Omit<
-  Parameters<typeof enqueueCommitmentMakerTasks>[0], "taskKinds"
+  Parameters<typeof enqueueCommitmentMakerTasks>[0], "taskKinds" | "sourceKind"
 > & { sourceKind: "potential_change_order" | "change_order_package" }) {
   const { sourceKind, ...taskParams } = params;
-  const kinds: CommitmentMakerTaskKind[] = sourceKind === "change_order_package"
-    ? ["aia_billing", "commitment_verification"]
-    : ["commitment_verification"];
+  if (sourceKind !== "change_order_package") return;
+  const kinds: CommitmentMakerTaskKind[] = ["aia_billing", "commitment_verification"];
   // Callers persist Approved only after all jobs are saved. A partial enqueue
   // failure is safe to retry using the same source/kind identities.
   for (const kind of kinds) {
-    await enqueueCommitmentMakerTasks({ ...taskParams, taskKinds: [kind] });
+    await enqueueCommitmentMakerTasks({ ...taskParams, sourceKind, taskKinds: [kind] });
   }
 }
 
@@ -96,6 +96,7 @@ function taskPayload(value: unknown): TaskPayload | null {
     ))
     : undefined;
   return {
+    sourceKind: payload.sourceKind === "change_order_package" ? payload.sourceKind : undefined,
     changeOrder: {
       packageId,
       number: String(source.number || "").trim(),
@@ -106,6 +107,25 @@ function taskPayload(value: unknown): TaskPayload | null {
     commitmentChangeOrderId: String(payload.commitmentChangeOrderId || "").trim() || undefined,
     taskKinds: taskKinds?.length ? taskKinds : undefined,
   };
+}
+
+// Older jobs and the secret-authenticated manual enqueue have only a source ID.
+// Both record types used the field called packageId, even for standalone PCOs.
+async function untypedTaskSkipReason(companyId: string, projectId: string, sourceId: string) {
+  const [potential, pcco] = await Promise.all([
+    prisma.procorePotentialChangeOrder.findUnique({
+      where: { companyId_projectId_changeOrderId: { companyId, projectId, changeOrderId: sourceId } },
+      select: { changeOrderId: true },
+    }),
+    prisma.procoreChangeOrderPackage.findUnique({
+      where: { companyId_projectId_packageId: { companyId, projectId, packageId: sourceId } },
+      select: { status: true, missingFromSourceAt: true },
+    }),
+  ]);
+  if (potential) return "potential-change-order";
+  if (!pcco) throw new Error("Waiting for the source change order to be identified in this project's Procore sync.");
+  if (pcco.missingFromSourceAt || pcco.status?.trim().toLowerCase() !== "approved") return "inactive-or-unapproved-pcco";
+  return null;
 }
 
 export async function processNextCommitmentMakerTaskJob() {
@@ -123,6 +143,7 @@ export async function processNextCommitmentMakerTaskJob() {
   const claimed = await prisma.procoreSyncProjectState.updateMany({
     where: {
       id: job.id,
+      nextRunAt: { lte: now },
       OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }],
     },
     data: {
@@ -141,13 +162,17 @@ export async function processNextCommitmentMakerTaskJob() {
     return { success: false, projectId: job.projectId, error: "Invalid task payload" };
   }
   try {
-    const result = await runCommitmentMakerChangeOrderTasks({
-      companyId: job.companyId,
-      projectId: job.projectId,
-      changeOrder: payload.changeOrder,
-      userEmail: payload.userEmail,
-      taskKinds: payload.taskKinds,
-    });
+    const skipReason = payload.sourceKind ? null
+      : await untypedTaskSkipReason(job.companyId, job.projectId, payload.changeOrder.packageId);
+    const result = skipReason
+      ? { skipped: true, reason: skipReason }
+      : await runCommitmentMakerChangeOrderTasks({
+          companyId: job.companyId,
+          projectId: job.projectId,
+          changeOrder: payload.changeOrder,
+          userEmail: payload.userEmail,
+          taskKinds: payload.taskKinds,
+        });
     await prisma.procoreSyncProjectState.update({
       where: { id: job.id },
       data: {

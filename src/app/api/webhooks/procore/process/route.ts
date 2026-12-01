@@ -1178,7 +1178,6 @@ function isPrimeChangeOrderResource(resource: string): boolean {
 }
 
 async function enqueueApprovedChangeOrderTasks(params: {
-  sourceKind: "potential_change_order" | "change_order_package";
   companyId: string;
   projectId: string;
   record: JsonObject;
@@ -1191,7 +1190,7 @@ async function enqueueApprovedChangeOrderTasks(params: {
     projectId: params.projectId,
     changeOrder,
     userEmail: 'procore-change-order-webhook@pmcdecor.com',
-    sourceKind: params.sourceKind,
+    sourceKind: "change_order_package",
   });
 }
 
@@ -1222,7 +1221,6 @@ async function handleChangeOrderEvent(event: {
     // Preserve the event as completed evidence. The structure sweep owns mirror
     // deletion; an obsolete update must never recreate the PCO or approval tasks.
     if (!record) return;
-    await enqueueApprovedChangeOrderTasks({ companyId, projectId, record, sourceKind: "potential_change_order" });
     await ensurePotentialChangeOrderTables();
     await upsertPotentialChangeOrder({ companyId, projectId, record });
     return;
@@ -1275,7 +1273,7 @@ async function handleChangeOrderEvent(event: {
   if (!packageRecord || !packageContractId) {
     throw new Error(`Prime Contract Change Order ${resourceId} could not be resolved.`);
   }
-  await enqueueApprovedChangeOrderTasks({ companyId, projectId, record: packageRecord, sourceKind: "change_order_package" });
+  await enqueueApprovedChangeOrderTasks({ companyId, projectId, record: packageRecord });
   await ensureChangeOrderPackagesTable();
   await upsertChangeOrderPackage({
     companyId,

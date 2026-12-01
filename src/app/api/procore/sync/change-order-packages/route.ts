@@ -70,7 +70,6 @@ function isAccessSkippedError(message: string): boolean {
 }
 
 async function enqueueTasksOnApprovalTransition(params: {
-  sourceKind: "potential_change_order" | "change_order_package";
   companyId: string;
   projectId: string;
   previousStatus: string | null | undefined;
@@ -85,7 +84,7 @@ async function enqueueTasksOnApprovalTransition(params: {
     projectId: params.projectId,
     changeOrder,
     userEmail: 'procore-change-order-sync@pmcdecor.com',
-    sourceKind: params.sourceKind,
+    sourceKind: "change_order_package",
   });
 }
 
@@ -414,19 +413,6 @@ async function runSync(request: Request) {
           const changeOrderId = readText(potentialItem.id);
           if (!changeOrderId) continue;
           try {
-            const previous = await prisma.procorePotentialChangeOrder.findUnique({
-              where: {
-                companyId_projectId_changeOrderId: { companyId, projectId, changeOrderId },
-              },
-              select: { status: true },
-            });
-            await enqueueTasksOnApprovalTransition({
-              companyId,
-              projectId,
-              previousStatus: previous?.status,
-              sourceKind: "potential_change_order",
-              record: potentialItem,
-            });
             const persistedId = await upsertPotentialChangeOrder({
               companyId,
               projectId,
@@ -562,7 +548,6 @@ async function runSync(request: Request) {
               companyId,
               projectId,
               previousStatus: previous?.status,
-              sourceKind: "change_order_package",
               record: packageRecord,
             });
             await upsertChangeOrderPackage({

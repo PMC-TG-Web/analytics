@@ -28,6 +28,8 @@ const scriptSources = [
   ...(isProduction ? [] : ["'unsafe-eval'"]),
   "https://cdn.jsdelivr.net",
 ].join(" ");
+const contentSecurityPolicy = (ancestors: string) =>
+  `default-src 'self'; base-uri 'self'; object-src 'none'; script-src ${scriptSources}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; frame-ancestors ${ancestors};`;
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
@@ -65,8 +67,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Security-Policy",
-            value:
-              `default-src 'self'; base-uri 'self'; object-src 'none'; script-src ${scriptSources}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https:; frame-ancestors ${frameAncestors};`,
+            value: contentSecurityPolicy(frameAncestors),
           },
           {
             key: "Permissions-Policy",
@@ -74,6 +75,10 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...["/accounting/pay-stubs", "/pay-stub-viewer/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy("'self'") }],
+      })),
     ];
   },
 };

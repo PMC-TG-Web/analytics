@@ -24,6 +24,26 @@ source to prevent duplicate imports, and stores each refresh as an immutable
 snapshot. Access to the page and API requires the
 `accounting-project-profitability` permission.
 
+## Historical pay stubs
+
+The private `/accounting/pay-stubs` page loads one encrypted historical payroll archive
+from PostgreSQL. The initial rollout is limited to the owner, and the page permission
+must also be granted. Full SSNs supplied in the source are encrypted in the archive and
+masked by default; the viewer can show the full value for printing.
+
+Before importing, apply migration `20261201140000_payroll_archive` to the intended
+database and provision a cryptographically random 32-byte key encoded as base64 in
+`PAYROLL_ENCRYPTION_KEY` in the server's runtime environment. Keep the same key in a
+secure recovery location: losing or changing it makes the stored archive unreadable.
+Do not commit the key or enter it in browser-accessible configuration. Configure the
+same key for each authorized server instance that accesses that database.
+
+Select the grouped payroll-detail workbook and optional employee-address and SSN
+workbooks together. Import is one-time: the existing archive cannot be overwritten
+from the viewer. Unmatched profiles stay blank. Paychecks are grouped by employee and
+pay date, and YTD is based only on the imported history. Check number, pay period,
+historical payment method, and deposit details are left blank when not supplied.
+
 ## Getting Started
 
 First, run the development server:

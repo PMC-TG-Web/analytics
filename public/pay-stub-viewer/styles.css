@@ -1,0 +1,872 @@
+:root {
+  color-scheme: light;
+
+  --bar: #263645;
+  --bar-text: #eef3f7;
+  --bar-muted: #b9c7d4;
+  --pane: #f4f6f8;
+  --pane-head: #dbe3ea;
+  --list-head: #e9eef2;
+  --rule: #b8c3cd;
+  --rule-soft: #dde3e9;
+  --text: #17222c;
+  --muted: #4a5a69;
+  --select: #2a679c;
+  --select-hover: #e1ecf5;
+  --select-press: #cfe0ee;
+  --on-select: #ffffff;
+  --ground: #606d79;
+  --on-ground: #f4f7f9;
+  --paper: #ffffff;
+  --warn-bg: #fff4d6;
+  --warn-rule: #b98a16;
+  --warn-text: #4d3a05;
+  --error-bg: #fde8e6;
+  --error-rule: #b3372c;
+  --error-text: #6b1810;
+
+  --ui: "Segoe UI", Tahoma, Verdana, sans-serif;
+  --stub: Arial, Helvetica, sans-serif;
+  --row: 1.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  scrollbar-color: #8f9ca8 var(--pane);
+}
+
+body {
+  margin: 0;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  font: 0.8125rem/1.4 var(--ui);
+  color: var(--text);
+  background: var(--pane);
+  accent-color: var(--select);
+  caret-color: var(--select);
+}
+
+::selection {
+  background: var(--select);
+  color: var(--on-select);
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Application bar */
+
+.appbar {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--bar);
+  color: var(--bar-text);
+}
+
+.mark {
+  flex: none;
+}
+
+.appbar h1 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.company {
+  padding-left: 0.625rem;
+  border-left: 1px solid #50616f;
+  color: var(--bar-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.company:empty {
+  display: none;
+}
+
+.source {
+  margin-left: auto;
+  color: var(--bar-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source.is-sample {
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid #e0b84a;
+  border-radius: 0.1875rem;
+  color: #ffe08a;
+  font-weight: 600;
+}
+
+.appbar :focus-visible {
+  outline-color: #ffe08a;
+}
+
+/* Buttons and fields */
+
+.btn {
+  flex: none;
+  min-height: 1.75rem;
+  padding: 0.1875rem 0.75rem;
+  border: 1px solid #8e9ba7;
+  border-radius: 0.1875rem;
+  background: #ffffff;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+
+.btn:hover {
+  background: var(--select-hover);
+  border-color: var(--select);
+}
+
+.btn:active {
+  background: var(--select-press);
+}
+
+.btn:disabled {
+  background: #eef1f4;
+  border-color: #c5ced6;
+  color: #6c7a87;
+  cursor: default;
+}
+
+.btn-primary {
+  background: var(--select);
+  border-color: #1f527e;
+  color: var(--on-select);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: #1f527e;
+  border-color: #173f61;
+}
+
+.btn-primary:active {
+  background: #173f61;
+}
+
+.btn-primary:disabled {
+  background: #eef1f4;
+  border-color: #c5ced6;
+  color: #6c7a87;
+}
+
+.btn-on-bar {
+  background: transparent;
+  border-color: #8094a6;
+  color: var(--bar-text);
+}
+
+.btn-on-bar:hover {
+  background: #36495b;
+  border-color: #c3d0dc;
+}
+
+.btn-on-bar:active {
+  background: #1b2833;
+}
+
+input[type="search"],
+select {
+  min-height: 1.75rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #8e9ba7;
+  border-radius: 0.1875rem;
+  background: #ffffff;
+}
+
+input[type="search"] {
+  width: 100%;
+}
+
+input[type="search"]::placeholder {
+  color: #5b6a78;
+  opacity: 1;
+}
+
+input[type="search"]:hover,
+select:hover {
+  border-color: var(--select);
+}
+
+select:disabled {
+  background: #eef1f4;
+  border-color: #c5ced6;
+  color: #6c7a87;
+}
+
+/* Notices */
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid;
+  border-width: 1px 0;
+}
+
+.notice-error {
+  background: var(--error-bg);
+  border-color: var(--error-rule);
+  color: var(--error-text);
+}
+
+.notice-warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-rule);
+  color: var(--warn-text);
+}
+
+.notice-info {
+  background: #e4eef7;
+  border-color: #7fa3c4;
+  color: #173a59;
+}
+
+.notices .notice {
+  border-top-width: 0;
+}
+
+/* Workspace */
+
+.workspace {
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: 16.25rem 20rem minmax(0, 1fr);
+  min-height: 0;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--rule);
+}
+
+.pane:last-child {
+  border-right: 0;
+}
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--pane-head);
+  border-bottom: 1px solid var(--rule);
+}
+
+.pane-head h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pane-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.pane-tools select {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-head {
+  padding: 0.25rem 0.75rem;
+  background: var(--list-head);
+  border-block: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.list-head span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-cols {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 6rem;
+  gap: 0.5rem;
+}
+
+.rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: #ffffff;
+}
+
+.row {
+  width: 100%;
+  min-height: var(--row);
+  padding: 0.1875rem 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--rule-soft);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row.check-cols {
+  align-items: center;
+}
+
+.row.check-cols span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row:hover {
+  background: var(--select-hover);
+}
+
+.row:active {
+  background: var(--select-press);
+}
+
+.row[aria-current] {
+  background: var(--select);
+  color: var(--on-select);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+.row[aria-current]:focus-visible {
+  outline-color: #ffe08a;
+}
+
+.empty {
+  padding: 0.75rem;
+  background: #ffffff;
+  color: var(--muted);
+}
+
+.rows:empty {
+  display: none;
+}
+
+.rows:empty + .empty {
+  flex: 1;
+}
+
+/* Stub pane */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+.check-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline: 0.5rem;
+  cursor: pointer;
+}
+
+.check-option input {
+  margin: 0;
+}
+
+.check-option:has(input:disabled) {
+  color: #6c7a87;
+  cursor: default;
+}
+
+.preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1.25rem;
+  background: var(--ground);
+  scrollbar-color: #c3ccd4 var(--ground);
+  container-type: inline-size;
+}
+
+.empty-on-ground {
+  background: transparent;
+  color: var(--on-ground);
+  text-align: center;
+}
+
+/* The stub: a facsimile of the QuickBooks printed pay stub */
+
+.stub {
+  width: 51rem;
+  max-width: 100%;
+  aspect-ratio: 8.5 / 11;
+  margin-inline: auto;
+  padding: 1.5rem 2.25rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  box-shadow: 0 2px 6px rgb(18 28 38 / 0.4);
+  color: #000000;
+  font: 0.8125rem/1.3 var(--stub);
+}
+
+.stub ::selection {
+  background: #b9d3ea;
+  color: #000000;
+}
+
+.stub-head,
+.stub-who {
+  display: grid;
+  grid-template-columns: 22fr 27fr 31fr 20fr;
+}
+
+.stub-mailer p {
+  margin: 0;
+}
+
+.stub-company {
+  min-height: 3.9em;
+  font-weight: 400;
+}
+
+.stub-recipient {
+  min-height: 3.9em;
+  margin-top: 4.5rem;
+}
+
+.stub-company p,
+.stub-recipient p {
+  white-space: pre-line;
+}
+
+.stub-distribution {
+  min-height: 1em;
+  margin: 2rem 0 1.25rem;
+}
+
+.stub-head {
+  padding-top: 0.5rem;
+  border-top: 1px dashed #333333;
+  gap: 0.5rem;
+}
+
+.stub-head h3 {
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.stub-head p {
+  margin: 0;
+}
+
+.stub-head span {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.stub-who {
+  margin-top: 1rem;
+  gap: 0.5rem;
+}
+
+.stub-who > div:first-child {
+  grid-column: 1 / span 2;
+}
+
+.stub-ssn {
+  grid-column: 4;
+}
+
+.stub-who dt {
+  padding-bottom: 0.1875rem;
+  border-bottom: 1px solid #000000;
+  font-weight: 700;
+}
+
+.stub-who dd {
+  padding-top: 0.25rem;
+}
+
+.stub-amounts {
+  min-width: 0;
+}
+
+.stub-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 62fr) minmax(12rem, 38fr);
+  gap: 1rem;
+  margin-top: 0.75rem;
+  align-items: start;
+}
+
+.stub-deposit {
+  min-width: 0;
+  margin-top: 0.75rem;
+}
+
+.stub-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.stub-table .col-qty {
+  width: 9%;
+}
+
+.stub-table .col-rate {
+  width: 12%;
+}
+
+.stub-table .col-current {
+  width: 19%;
+}
+
+.stub-table .col-ytd {
+  width: 23%;
+}
+
+.stub-table th,
+.stub-table td {
+  padding: 0 0 0 0.5rem;
+  font-weight: 400;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.stub-table th:first-child,
+.stub-table td:first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.stub-table thead th {
+  padding-top: 0.875rem;
+  padding-bottom: 0.1875rem;
+  border-bottom: 1px solid #000000;
+  font-weight: 700;
+}
+
+.stub-table tbody tr:first-child td {
+  padding-top: 0.25rem;
+}
+
+.stub-table .subtotal td {
+  padding-top: 0.125rem;
+}
+
+.stub-table .subtotal .col-current,
+.stub-table .subtotal .col-ytd {
+  border-top: 1px solid #000000;
+}
+
+.stub-net {
+  margin-top: 1rem;
+}
+
+.stub-net th,
+.stub-net td {
+  font-weight: 700;
+}
+
+.stub-deposit .stub-table th:first-child,
+.stub-deposit .stub-table td:first-child {
+  width: 68%;
+}
+
+.stub-memo {
+  margin-top: 1.25rem;
+}
+
+.stub-memo h4,
+.stub-memo p {
+  margin: 0;
+}
+
+.stub-memo h4 {
+  padding-bottom: 0.1875rem;
+  border-bottom: 1px solid #000000;
+}
+
+.stub-memo p {
+  padding-top: 0.25rem;
+}
+
+.stub-footer {
+  min-height: 1em;
+  margin-top: auto;
+  padding-top: 0.5rem;
+  font-size: 0.625rem;
+  line-height: 1.3;
+}
+
+@container (max-width: 40rem) {
+  .stub {
+    padding: 1rem 1rem 1.5rem;
+  }
+
+  .stub-head,
+  .stub-who,
+  .stub-columns {
+    display: block;
+  }
+
+  .stub-head > * + *,
+  .stub-who > div + div {
+    margin-top: 0.75rem;
+  }
+
+  .stub-ssn {
+    margin-top: 0.75rem;
+  }
+
+  .stub-amounts {
+    overflow-x: auto;
+  }
+
+  .stub-amounts .stub-table {
+    min-width: 19rem;
+  }
+
+  .stub-table .col-qty {
+    width: 10%;
+  }
+
+  .stub-table .col-current {
+    width: 21%;
+  }
+
+  .stub-table .col-ytd {
+    width: 27%;
+  }
+
+  .stub-deposit {
+    margin-top: 1.5rem;
+  }
+}
+
+/* Laptop widths: the two lists share one column so the stub keeps its printed layout */
+
+@media (min-width: 60.0625rem) and (max-width: 86rem) {
+  .workspace {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .pane-employees {
+    grid-area: 1 / 1;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pane-checks {
+    grid-area: 2 / 1;
+  }
+
+  .pane-stub {
+    grid-area: 1 / 2 / span 2;
+  }
+
+  .check-cols {
+    grid-template-columns: 4.75rem minmax(0, 1fr) 5rem;
+  }
+}
+
+/* Narrow windows: lists side by side above the stub, then fully stacked */
+
+@media (max-width: 60rem) {
+  body {
+    height: auto;
+    min-height: 100%;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .pane-employees,
+  .pane-checks {
+    max-height: 17rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pane-checks {
+    border-right: 0;
+  }
+
+  .pane-stub {
+    grid-column: 1 / -1;
+  }
+
+  .toolbar {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 36rem) {
+  .appbar {
+    flex-wrap: wrap;
+  }
+
+  .company {
+    display: none;
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane {
+    border-right: 0;
+  }
+
+  .preview {
+    padding: 0.75rem;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --row: 2.5rem;
+  }
+
+  .btn,
+  input[type="search"],
+  select {
+    min-height: 2.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+}
+
+/* Printing: the stub alone */
+
+@page {
+  size: letter portrait;
+  margin: 0.5in;
+}
+
+@media print {
+  body {
+    display: block;
+    height: auto;
+    background: #ffffff;
+  }
+
+  .appbar,
+  .notice-error,
+  .notice-info,
+  .pane-employees,
+  .pane-checks,
+  .pane-head {
+    display: none !important;
+  }
+
+  /* A net pay that disagrees with its lines stays flagged on paper. */
+  .notices .notice-warn {
+    margin-bottom: 0.25in;
+    border-width: 1px;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .workspace,
+  .pane,
+  .preview {
+    display: block;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    background: #ffffff;
+  }
+
+  .stub {
+    width: 100%;
+    min-height: 10in;
+    aspect-ratio: auto;
+    padding: 0;
+    box-shadow: none;
+    font-size: 9pt;
+  }
+
+  .stub-columns {
+    grid-template-columns: minmax(0, 62fr) minmax(12rem, 38fr);
+    gap: 0.75rem;
+  }
+}

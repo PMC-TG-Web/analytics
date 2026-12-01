@@ -3,6 +3,16 @@ generator client {
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
+/// One encrypted historical payroll archive; key material is never stored in the database.
+model PayrollArchive {
+  id               String   @id
+  encryptedPayload String   @map("encrypted_payload")
+  createdBy        String   @map("created_by")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("payroll_archive")
+}
+
 /// Shared review proposal only. No mutation of Procore mirrors or live contracts.
 model SubcontractAllocationDraft {
   companyId String @map("company_id")

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { canAccessSubcontractAllocation, isSubcontractAllocationPath } from "@/lib/subcontractAllocationAccess";
+import { canAccessPayroll } from "@/lib/payrollAccess";
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
@@ -50,6 +51,7 @@ const navLinks: NavLink[] = [
   { href: "/analytics/cost-code-sales", label: "Cost Code P&L", page: "analytics-cost-code-sales", fallbackPage: "analytics" },
   { href: "/accounting/project-profitability", label: "QBO P&L", page: "accounting-project-profitability", fallbackPage: "admin" },
   { href: "/accounting/job-closeout", label: "Job closeout", page: "job-closeout" },
+  { href: "/accounting/pay-stubs", label: "Pay stubs", page: "pay-stubs" },
   { href: "/accounting/open-ar", label: "Open A/R", page: "accounting-open-ar", fallbackPage: "admin" },
   { href: "/accounting/billing-analytics", label: "Billing analytics", page: "billing-analytics" },
   { href: "/accounting/direct-cost-bills", label: "QBO Direct Costs", page: "accounting-direct-cost-bills", fallbackPage: "admin" },
@@ -178,7 +180,8 @@ export default function Navigation({
   const permissionsLoaded = permissionRead?.email === user?.email?.trim().toLowerCase();
   const permissionsFailed = permissionsLoaded && permissionRead?.failed === true;
 
-  const canAccessLink = (link: NavLink) => (!isSubcontractAllocationPath(link.href) || canAccessSubcontractAllocation(user?.email)) && canAccessNavigationLink(link, {
+  const canAccessLink = (link: NavLink) => (!isSubcontractAllocationPath(link.href) || canAccessSubcontractAllocation(user?.email))
+    && (link.href !== '/accounting/pay-stubs' || canAccessPayroll(user?.email)) && canAccessNavigationLink(link, {
     email: user?.email,
     permissions: currentPermissions,
     loaded: permissionsLoaded,

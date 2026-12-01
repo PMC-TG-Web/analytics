@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pay Stub Review</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="appbar">
+    <svg class="mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      <rect width="20" height="20" rx="4" fill="#2f9e3f"/>
+      <path d="M5 6h10M5 10h10M5 14h6" stroke="#fff" stroke-width="1.75" stroke-linecap="round"/>
+    </svg>
+    <h1>Pay Stub Review</h1>
+    <p class="company" id="company"></p>
+    <p class="source" id="source"></p>
+    <button type="button" class="btn btn-on-bar" id="open-file">Import payroll files…</button>
+    <input type="file" id="file-input" accept=".csv,.json,.xlsx,.xlsm,text/csv,application/json" multiple hidden>
+  </header>
+
+  <p class="notice notice-error" id="load-error" role="alert" hidden></p>
+
+  <main class="workspace">
+    <section class="pane pane-employees" aria-labelledby="employees-heading">
+      <div class="pane-head">
+        <h2 id="employees-heading">Employees</h2>
+        <span class="count" id="employee-count"></span>
+      </div>
+      <div class="pane-tools">
+        <label class="sr-only" for="employee-search" id="employee-search-label">Find an employee by name or SSN</label>
+        <input type="search" id="employee-search" placeholder="Find by name or SSN" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="list-head" aria-hidden="true"><span>Name</span></div>
+      <ul class="rows" id="employee-list" aria-labelledby="employees-heading"></ul>
+      <p class="empty" id="employee-empty" hidden></p>
+    </section>
+
+    <section class="pane pane-checks" aria-labelledby="checks-heading">
+      <div class="pane-head">
+        <h2 id="checks-heading">Paychecks</h2>
+        <span class="count" id="check-count"></span>
+      </div>
+      <div class="pane-tools">
+        <label for="year-filter">Year</label>
+        <select id="year-filter"></select>
+      </div>
+      <div class="list-head check-cols" aria-hidden="true">
+        <span>Date</span><span>Check No.</span><span class="num">Net Pay</span>
+      </div>
+      <ul class="rows" id="check-list" aria-labelledby="checks-heading"></ul>
+      <p class="empty" id="check-empty" hidden></p>
+    </section>
+
+    <section class="pane pane-stub" aria-labelledby="stub-heading">
+      <div class="pane-head">
+        <h2 id="stub-heading">Pay Stub</h2>
+        <div class="toolbar">
+          <button type="button" class="btn" id="prev-check">Previous</button>
+          <button type="button" class="btn" id="next-check">Next</button>
+          <label class="check-option">
+            <input type="checkbox" id="mask-ssn" checked> Show only last 4 digits of SSN
+          </label>
+          <button type="button" class="btn btn-primary" id="print-stub">Print</button>
+        </div>
+      </div>
+      <div class="notices" id="stub-notices"></div>
+      <div class="preview" id="preview"></div>
+    </section>
+  </main>
+
+  <script src="payroll.js"></script>
+  <script src="excel-reader.js"></script>
+  <script src="qb-import.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

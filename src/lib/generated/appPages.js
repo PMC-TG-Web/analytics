@@ -32,6 +32,12 @@ export const APP_PAGES = [
     ]
   },
   {
+    "pathname": "/accounting/pay-stubs",
+    "sources": [
+      "accounting/pay-stubs/page.tsx"
+    ]
+  },
+  {
     "pathname": "/accounting/project-profitability",
     "sources": [
       "accounting/project-profitability/page.tsx"

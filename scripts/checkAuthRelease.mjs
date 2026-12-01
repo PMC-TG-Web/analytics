@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { validateAuthReleaseAccounts, validateAuthReleaseConfiguration } from '../src/lib/authReleasePreflight.ts';
+import { validatePayrollRelease } from '../src/lib/payrollReleasePreflight.ts';
 
 if (process.env.CONTEXT !== 'production' && !process.argv.includes('--check')) {
   console.log('Auth release database preflight applies to production builds only.');
@@ -21,6 +22,18 @@ if (process.env.CONTEXT !== 'production' && !process.argv.includes('--check')) {
         select: { email: true, isActive: true, permissions: true },
       });
       validateAuthReleaseAccounts(accounts, expected);
+      if (process.env.PAYROLL_RELEASE_DB_SHA256) {
+        const migrations = await tx.$queryRaw`SELECT migration_name, finished_at, rolled_back_at FROM "_prisma_migrations"`;
+        const payrollAccounts = await tx.user.findMany({
+          where: { email: { equals: 'todd@pmcdecor.com', mode: 'insensitive' } },
+          select: { isActive: true, permissions: true },
+        });
+        const migrationsDir = new URL('../prisma/migrations/', import.meta.url);
+        const migrationNames = fs.readdirSync(migrationsDir, { withFileTypes: true })
+          .filter(entry => entry.isDirectory() && fs.existsSync(new URL(`${entry.name}/migration.sql`, migrationsDir)))
+          .map(entry => entry.name);
+        validatePayrollRelease(url, process.env.PAYROLL_RELEASE_DB_SHA256, migrationNames, migrations, payrollAccounts);
+      }
     }, { timeout: 15000 });
     console.log('Auth release preflight passed: dedicated connections, owner administration and employee analytics access.');
   } catch (error) {

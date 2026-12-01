@@ -92,10 +92,6 @@ type PreviewResponse = {
   removalError: string;
   target: "new_purchase_order" | "existing_purchase_order";
   existingCommitmentId: string;
-  taskAssignees: {
-    shellyAssigneeId: number;
-    projectManagerAssigneeIds: number[];
-  } | null;
   groups: PreviewGroup[];
   totals: { groups: number; lineItems: number; amount: number };
 };
@@ -1028,12 +1024,6 @@ export default function CommitmentMakerPage() {
               <strong>{preview.vendor.name}</strong> {preview.vendor.assignedToProject ? "is assigned to this project." : "will be added to this project before the POs are created."}
             </div>
 
-            {preview.sourceChangeOrder && preview.taskAssignees && (
-              <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                Follow-up task assignees verified: Shelly Swinehart and {preview.taskAssignees.projectManagerAssigneeIds.length} internal project manager{preview.taskAssignees.projectManagerAssigneeIds.length === 1 ? "" : "s"}. Both tasks will be sent automatically after the commitment finishes.
-              </div>
-            )}
-
             {combineMessage && (
               <div className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
                 {combineMessage}
@@ -1271,7 +1261,7 @@ export default function CommitmentMakerPage() {
                     ? "Only missing PCO lines are added directly to the selected purchase order. No commitment change order is created."
                     : "Each PO is staged as Draft while its line items are added, then changed to Approved after the PO is complete."}
                   {preview.sourceChangeOrder
-                    ? " After successful creation, Shelly and the project manager will receive their Procore follow-up tasks."
+                    ? " Only approval of a Prime Contract Change Order (PCCO) triggers billing and commitment-verification tasks."
                     : ""}
                 </p>
                 {selectedCombineNames.length > 0 && (
@@ -1324,7 +1314,7 @@ export default function CommitmentMakerPage() {
             ) : null}
             {result.tasksQueued && !result.taskResult && (
               <p className="mt-3 text-sm font-semibold text-emerald-800">
-                The follow-up tasks were queued and will be created and sent in the background.
+                Commitment Maker will check for this PCCO’s AIA billing task and create it if it is missing.
               </p>
             )}
             {result.taskError && (

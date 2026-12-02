@@ -271,7 +271,11 @@ export const peopleGuides = [
     updated: '2026-12-02',
     purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
     steps: [
-      { title: 'Choose the banquet year', body: 'The year box at the top starts on the current year. Each year has its own employees, awards, votes and auction items. The Voting page uses the same year.' },
+      { title: 'Choose the banquet year', body: [
+        'The year box at the top starts on the current year. Each year has its own employees, awards, votes and auction items.',
+        'Choose a different year to view or manage its separate banquet.',
+        'The Voting page uses the same year as the auction.',
+      ] },
       { title: 'Load the employees', body: [
         'Press **Upload employee file** and choose a CSV file with the columns Employee Name, Hire Date, Years and Banquet Bucks. A file with only a name and bucks also works.',
         'A first line of column headings is skipped. Hire dates can be written month/day/year or year-month-day.',
@@ -285,13 +289,13 @@ export const peopleGuides = [
         'Use **Adjust** to add bucks, or subtract them with a minus sign, for anything else. A balance never goes below zero.',
       ] },
       { title: 'Record award votes', body: [
-        'Press **🗳️ Voting**. Use **+** and **−** to count ballots for Most Motivating, Most Organized, Most Safety Minded, Most Humorous and MVP.',
-        'Press **🏆 Show results** to see the top five in each category, then **➡️ Apply results to auction** to give the winners their bucks.',
+        'Press **🗳️ Go to Voting**. Use **+** and **−** to count ballots for Most Motivating, Most Organized, Most Safety Minded, Most Humorous and MVP.',
+        'Press **✓ Done - Show Results** to see the top five in each category, then **✅ Transfer Bucks to Auction Page** to give the winners their bucks.',
         'Applying again after a correction replaces those winnings instead of adding them twice. Categories without votes are not changed.',
       ] },
       { title: 'Run the auction', body: [
-        'The bar shows the item **Up next**. Type the **Winning price**, then press **Award item** on the winner’s row. The price comes off their bucks and the next unsold item number appears.',
-        'Change **Item #** to award a different item. Press **Skip item** to move past an item that was not sold.',
+        'The employee table is sorted by remaining bucks, highest first. Enter the **Auction item #** and **Winning price** in the top controls, choose a **Winner**, and press **Award Specific Item #**. The price comes off their bucks.',
+        'You can also enter the item number and price, then press **Award Item** on the winner’s row. The table heading shows the next item number. Press **Skip Current Item** to move past an item that was not sold.',
         'Each item can be sold once. Click an item in **Items won** to return it and refund the price.',
       ] },
       { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. **Clear** followed by the year deletes everything for that year after you confirm.' },

@@ -38,6 +38,12 @@ secure recovery location: losing or changing it makes the stored archive unreada
 Do not commit the key or enter it in browser-accessible configuration. Configure the
 same key for each authorized server instance that accesses that database.
 
+New archives use a versioned gzip-before-encryption format to keep multi-year history
+below database-proxy response limits. Legacy archives remain readable. Deploy support
+for both formats before re-encoding an existing archive; keep an encrypted backup,
+retain the same key, and verify an exact plaintext round-trip through the runtime
+database client. The expanded archive is limited to 5,000,000 bytes.
+
 Select the grouped payroll-detail workbook and optional employee-address and SSN
 workbooks together. Import is one-time: the existing archive cannot be overwritten
 from the viewer. Unmatched profiles stay blank. Paychecks are grouped by employee and

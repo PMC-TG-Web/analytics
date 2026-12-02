@@ -85,7 +85,9 @@ test('encrypted archives preserve full SSNs, are not cached, and cannot be overw
   assert.equal((await app.POST(request('POST', fixture))).status, 409);
 });
 
-test('invalid input, missing key and storage errors do not save or leak details', async () => {
+test('invalid input, missing key and storage errors do not save or leak details', async (t) => {
+  const errors = [];
+  t.mock.method(console, 'error', (...args) => errors.push(args));
   const app = setup();
   assert.equal((await app.POST(request('POST', 'not json'))).status, 400);
   assert.equal((await app.POST(request('POST', { employees: [], paychecks: [] }))).status, 400);
@@ -96,4 +98,6 @@ test('invalid input, missing key and storage errors do not save or leak details'
   const failed = await setup({ fail: true }).GET(request('GET'));
   assert.equal(failed.status, 503);
   assert.doesNotMatch(await failed.text(), /private database details/);
+  assert.ok(errors.length > 0);
+  assert.doesNotMatch(JSON.stringify(errors), /private database details|123-45-6789/);
 });

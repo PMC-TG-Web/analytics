@@ -22,6 +22,6 @@ export const payStubsGuide = defineGuide('pay-stubs', {
   checks: [
     'Check the source workbooks if an employee address or SSN is missing; a name that cannot be matched is left blank.',
     'The source does not establish check number, pay period, historical payment method or deposit allocation.',
-    'If the archive is unavailable, an administrator must check the database migration and payroll encryption key.',
+    'If the archive is unavailable, an administrator must check server diagnostics, database access and the payroll encryption key. Large archives must use the compressed encrypted format to stay within database-proxy limits.',
   ],
 });

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createCipheriv, randomBytes } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { canAccessPayroll } from '../src/lib/payrollAccess.ts';
-import { decryptPayroll, encryptPayroll, payrollArchiveKey, validPayrollArchive } from '../src/lib/payrollArchive.ts';
+import { decryptPayroll, encryptPayroll, MAX_PAYROLL_BYTES, payrollArchiveKey, validPayrollArchive } from '../src/lib/payrollArchive.ts';
 import { apiPagePermissions } from '../src/lib/independentPagePermissions.js';
 
 const synthetic = {
@@ -12,6 +13,14 @@ const synthetic = {
     { section: 'taxes', item: 'Federal Withholding', amount: -10 },
   ] }],
 };
+
+function envelope(version, payload, key) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(`analytics-payroll-archive:${version}`));
+  const ciphertext = Buffer.concat([cipher.update(payload), cipher.final()]);
+  return [version, iv.toString('base64'), cipher.getAuthTag().toString('base64'), ciphertext.toString('base64')].join('.');
+}
 
 test('full SSNs survive authenticated encryption and tampering is rejected', () => {
   const key = randomBytes(32);
@@ -28,6 +37,44 @@ test('full SSNs survive authenticated encryption and tampering is rejected', () 
   assert.throws(() => decryptPayroll(archive, randomBytes(32)));
   assert.throws(() => payrollArchiveKey(undefined), /not configured/);
   assert.deepEqual(payrollArchiveKey(key.toString('base64')), key);
+  assert.throws(() => decryptPayroll(archive.replace(/^v2/, 'v1'), key));
+});
+
+test('legacy archives remain readable and can be re-encoded without changing payroll', () => {
+  const key = randomBytes(32);
+  const plaintext = JSON.stringify(synthetic);
+  const legacy = envelope('v1', Buffer.from(plaintext), key);
+  assert.equal(decryptPayroll(legacy, key), plaintext);
+  const upgraded = encryptPayroll(decryptPayroll(legacy, key), key);
+  assert.equal(decryptPayroll(upgraded, key), plaintext);
+});
+
+test('large multi-year payroll stays below the database proxy response limit', () => {
+  const key = randomBytes(32);
+  const history = {
+    employees: synthetic.employees,
+    paychecks: Array.from({ length: 4800 }, (_, index) => ({
+      ...synthetic.paychecks[0], id: `check-${index}`,
+      lines: Array.from({ length: 10 }, (_, line) => ({
+        section: line ? 'taxes' : 'earnings', item: line ? `Employee tax ${line}` : 'Wages',
+        qty: null, rate: null, amount: line ? -10 : 100,
+      })),
+    })),
+  };
+  const plaintext = JSON.stringify(history);
+  assert.ok(Buffer.byteLength(plaintext) <= MAX_PAYROLL_BYTES);
+  assert.ok(Buffer.byteLength(envelope('v1', Buffer.from(plaintext), key)) > 5_000_000);
+  const compressed = encryptPayroll(plaintext, key);
+  assert.ok(Buffer.byteLength(compressed) < 1_000_000);
+  assert.equal(decryptPayroll(compressed, key), plaintext);
+});
+
+test('compressed archives cannot expand beyond the permitted plaintext size', () => {
+  const key = randomBytes(32);
+  const oversized = Buffer.alloc(MAX_PAYROLL_BYTES + 1, 'x');
+  const compressed = envelope('v2', gzipSync(oversized), key);
+  assert.throws(() => decryptPayroll(compressed, key));
+  assert.throws(() => encryptPayroll(oversized.toString('utf8'), key), /size limit/);
 });
 
 test('only approved users can access payroll, independent of other roles', () => {

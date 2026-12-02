@@ -3,12 +3,11 @@ import { prisma } from '@/lib/prisma';
 import { getRequestUserEmail } from '@/lib/requestUser';
 import { validateCsrfRequest } from '@/lib/csrfProtection';
 import { canAccessPayroll } from '@/lib/payrollAccess';
-import { decryptPayroll, encryptPayroll, payrollArchiveKey, validPayrollArchive } from '@/lib/payrollArchive';
+import { decryptPayroll, encryptPayroll, MAX_PAYROLL_BYTES, payrollArchiveKey, validPayrollArchive } from '@/lib/payrollArchive';
 import { hasDatabasePageAccess } from '@/lib/permissions';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-const MAX_BYTES = 5_000_000;
 const json = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 
@@ -27,7 +26,7 @@ async function readBoundedBody(request: NextRequest): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BYTES) {
+    if (size > MAX_PAYROLL_BYTES) {
       await reader.cancel();
       return null;
     }
@@ -47,8 +46,9 @@ export async function GET(request: NextRequest) {
     const data: unknown = JSON.parse(decryptPayroll(rows[0].encrypted_payload, key));
     if (!validPayrollArchive(data)) throw new Error('Invalid archive.');
     return json({ data });
-  } catch {
-    return json({ error: 'Payroll archive unavailable. Check the encryption key and database migration.' }, 503);
+  } catch (error) {
+    console.error('[payroll-archive] Read failed', { errorType: error instanceof Error ? error.name : 'UnknownError' });
+    return json({ error: 'Payroll archive unavailable. Please contact an administrator.' }, 503);
   }
 }
 
@@ -73,7 +73,8 @@ export async function POST(request: NextRequest) {
     `;
     if (!inserted) return json({ error: 'A payroll archive already exists; it was not overwritten.' }, 409);
     return json({ saved: true }, 201);
-  } catch {
+  } catch (error) {
+    console.error('[payroll-archive] Save failed', { errorType: error instanceof Error ? error.name : 'UnknownError' });
     return json({ error: 'Payroll archive was not saved. Check the encryption key and database migration.' }, 503);
   }
 }

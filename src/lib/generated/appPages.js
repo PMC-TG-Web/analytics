@@ -92,6 +92,18 @@ export const APP_PAGES = [
     ]
   },
   {
+    "pathname": "/banquet-bucks",
+    "sources": [
+      "banquet-bucks/page.tsx"
+    ]
+  },
+  {
+    "pathname": "/banquet-bucks/voting",
+    "sources": [
+      "banquet-bucks/voting/page.tsx"
+    ]
+  },
+  {
     "pathname": "/certifications",
     "sources": [
       "certifications/page.tsx"

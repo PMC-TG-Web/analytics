@@ -267,6 +267,56 @@ export const peopleGuides = [
       'Questions about who is eligible for holiday pay belong with company policy and HR, not this calendar.',
     ],
   }),
+  defineGuide('banquet-bucks', {
+    updated: '2026-12-02',
+    purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
+    steps: [
+      { title: 'Choose the banquet year', body: 'The year box at the top starts on the current year. Each year has its own employees, awards, votes and auction items. The Voting page uses the same year.' },
+      { title: 'Load the employees', body: [
+        'Press **Upload employee file** and choose a CSV file with the columns Employee Name, Hire Date, Years and Banquet Bucks. A file with only a name and bucks also works.',
+        'A first line of column headings is skipped. Hire dates can be written month/day/year or year-month-day.',
+        'You are asked to confirm before the file replaces the year’s list. Replacing the list clears that year’s awards, auction items and votes.',
+        'To add one person, fill in **Add participant** at the bottom and press **Add participant**.',
+      ] },
+      { title: 'Award game winnings', body: [
+        'Each game column has an **Award** button. Press it on the winner’s row, type the bucks won and press **✓** (or Enter).',
+        'An awarded cell shows the amount. Click it to undo the win; the bucks are taken back off.',
+        'A game can be won only once per person. 🗳️ marks winnings that came from voting.',
+        'Use **Adjust** to add bucks, or subtract them with a minus sign, for anything else. A balance never goes below zero.',
+      ] },
+      { title: 'Record award votes', body: [
+        'Press **🗳️ Voting**. Use **+** and **−** to count ballots for Most Motivating, Most Organized, Most Safety Minded, Most Humorous and MVP.',
+        'Press **🏆 Show results** to see the top five in each category, then **➡️ Apply results to auction** to give the winners their bucks.',
+        'Applying again after a correction replaces those winnings instead of adding them twice. Categories without votes are not changed.',
+      ] },
+      { title: 'Run the auction', body: [
+        'The bar shows the item **Up next**. Type the **Winning price**, then press **Award item** on the winner’s row. The price comes off their bucks and the next unsold item number appears.',
+        'Change **Item #** to award a different item. Press **Skip item** to move past an item that was not sold.',
+        'Each item can be sold once. Click an item in **Items won** to return it and refund the price.',
+      ] },
+      { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. **Clear** followed by the year deletes everything for that year after you confirm.' },
+    ],
+    data: [
+      'Employees, winnings, votes and auction items are typed in or uploaded on these pages and saved in the application by banquet year.',
+      'The pages refresh about every 15 seconds and whenever you return to the window, so changes made on another computer appear shortly. Press **Refresh** to check at once.',
+      'Every change is checked on the server: a person cannot spend more bucks than they have, and an item cannot be sold twice.',
+      'Employee names are not taken from payroll or the employee list; they come only from the uploaded file or the Add participant form.',
+    ],
+    terms: [
+      ['Banquet Bucks', 'Play money for the banquet. The starting amount comes from the employee file.'],
+      ['Game winnings', 'Bucks won in MVP, Most Motivating, Most Organized, Most Safety Minded, Most Humorous, Word Search and Yardage.'],
+      ['Voting payout', 'The top five in each voting category receive 125, 100, 75, 50 and 25 bucks. People with the same number of votes share a place and the same payout.'],
+      ['Item #', 'The number of the auction item being sold. Item numbers are unique within a year.'],
+    ],
+    example: 'Pat starts with 300 bucks, wins Yardage for 50 and is voted second for MVP (100). Pat now has 450. Pat wins item #12 for 400, leaving 50, and the bar moves on to item #13.',
+    checks: [
+      'A change does not appear on another computer: wait a few seconds or press **Refresh**. Both computers must have the same year selected.',
+      'Award item says there are not enough bucks: check the winning price and the person’s balance. Use **Adjust** only if the balance itself is wrong.',
+      'An item is already sold: return it from the first winner’s **Items won** before awarding it again.',
+      'Upload reports problem lines: fix the names, dates or bucks in those lines of the file and upload it again. Duplicate names are not allowed.',
+      'The Voting page cannot apply results: only people with access to the auction page can apply results or change winnings.',
+    ],
+  }),
   defineGuide('onboarding', {
     updated: '2026-11-12',
     purpose: 'This page is where the office reviews new-hire paperwork. The **Payroll** tab lists forms sent in through the Employee Onboarding form. The **Handbook** tab is a report of who has acknowledged the company handbook. Several parts of the page do not currently work as labeled, so read the notes below before you rely on it.',

@@ -3197,3 +3197,77 @@ model QboBillBatchProject {
   @@index([runId, status, nextAttemptAt])
   @@map("qbo_bill_batch_projects")
 }
+
+/// One annual Banquet Bucks event: the auction item counter for that year's banquet.
+model BanquetBucksEvent {
+  year            Int                        @id
+  nextAuctionItem Int                        @default(1) @map("next_auction_item")
+  updatedBy       String?                    @map("updated_by")
+  updatedAt       DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  participants    BanquetBucksParticipant[]
+  auctionAwards   BanquetBucksAuctionAward[]
+
+  @@map("banquet_bucks_events")
+}
+
+/// A banquet participant and their current bucks balance. Name keys are unique per year.
+model BanquetBucksParticipant {
+  id            String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
+  year          Int
+  name          String
+  nameKey       String                     @map("name_key")
+  hireDate      DateTime?                  @map("hire_date") @db.Date
+  yearsEmployed Float?                     @map("years_employed")
+  bucks         Int
+  createdBy     String                     @map("created_by")
+  createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  event         BanquetBucksEvent          @relation(fields: [year], references: [year], onDelete: Cascade)
+  gameAwards    BanquetBucksGameAward[]
+  auctionAwards BanquetBucksAuctionAward[]
+  votes         BanquetBucksVote[]
+
+  @@unique([year, nameKey])
+  @@map("banquet_bucks_participants")
+}
+
+/// Bucks won in a banquet game or voting category; one award per participant and game.
+model BanquetBucksGameAward {
+  participantId String                  @map("participant_id")
+  game          String
+  amount        Int
+  source        String                  @default("manual")
+  awardedBy     String                  @map("awarded_by")
+  awardedAt     DateTime                @default(now()) @map("awarded_at") @db.Timestamptz(6)
+  participant   BanquetBucksParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([participantId, game])
+  @@map("banquet_bucks_game_awards")
+}
+
+/// An auction item sold to a participant. Each item number sells once per year.
+model BanquetBucksAuctionAward {
+  year          Int
+  itemNumber    Int                     @map("item_number")
+  participantId String                  @map("participant_id")
+  price         Int
+  awardedBy     String                  @map("awarded_by")
+  awardedAt     DateTime                @default(now()) @map("awarded_at") @db.Timestamptz(6)
+  event         BanquetBucksEvent       @relation(fields: [year], references: [year], onDelete: Cascade)
+  participant   BanquetBucksParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([year, itemNumber])
+  @@index([participantId])
+  @@map("banquet_bucks_auction_awards")
+}
+
+/// Award-voting tally for one participant and category.
+model BanquetBucksVote {
+  participantId String                  @map("participant_id")
+  category      String
+  count         Int                     @default(0)
+  participant   BanquetBucksParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([participantId, category])
+  @@map("banquet_bucks_votes")
+}

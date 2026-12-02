@@ -13,6 +13,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   'analytics-cost-code-sales': 'Cost Code P&L', 'accounting-project-profitability': 'QBO P&L',
   'accounting-direct-cost-bills': 'QBO Direct Costs', reporting: 'Reporting', onboarding: 'Onboarding',
   'job-closeout': 'Job closeout',
+  'banquet-bucks': 'Banquet Bucks',
   'accounting-open-ar': 'Open A/R',
   handbook: 'Handbook', 'kpi-cards-management': 'Manage KPI Cards',
   scheduling: 'Schedules: WIP Schedule', 'project-schedule': 'Schedules: Project Gantt',

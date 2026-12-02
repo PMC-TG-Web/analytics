@@ -41,6 +41,7 @@ const navLinks: NavLink[] = [
   { href: "/certifications", label: "Certifications", page: "certifications" },
   { href: "/equipment", label: "Equipment", page: "equipment" },
   { href: "/holidays", label: "Holidays", page: "holidays" },
+  { href: "/banquet-bucks", label: "Banquet Bucks", page: "banquet-bucks" },
   { href: "/procore/timecard-entries", label: "Timecards", page: "procore-timecards", fallbackPage: "procore" },
   { href: "/procore/proposal-line-items-live", label: "Line Items", page: "procore-line-items", fallbackPage: "procore" },
   { href: "/procore/commitments-live", label: "Commitments", page: "procore-commitments", fallbackPage: "procore" },

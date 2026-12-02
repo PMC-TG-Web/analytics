@@ -27,6 +27,7 @@ import {
   isCommitmentMakerCubicYard,
   commitmentMakerSourceWbsCandidate,
   commitmentMakerVendorIsAssignedToProject,
+  combineApprovedChangeOrderLines,
   consolidateCommitmentMakerLineItems,
   isCommitmentMakerExcludedLine,
   isCommitmentMakerEstimateMatchingLine,
@@ -83,6 +84,7 @@ import {
 } from "@/lib/procoreCommitmentMakerChangeOrderClaims";
 
 export const dynamic = "force-dynamic";
+const COMBINED_CO_FINGERPRINT_PREFIX = "combined-co:";
 
 type UnknownRecord = Record<string, unknown>;
 type ApprovedChangeOrder = CommitmentMakerChangeOrderContext & {
@@ -1661,7 +1663,7 @@ async function handleRequest(request: NextRequest) {
     )),
   }));
   const sourceRowCount = sourceChangeOrder
-    ? sourceChangeOrderLines.length
+    ? rawSourceChangeOrderLines.length
     : primaryParsed?.sourceRowCount ?? (workbookImport?.parsed.sourceRowCount || Number(body.sourceRowCount) || 0);
   const skippedRows = sourceChangeOrder
     ? sourceChangeOrderLines.length - groups[0].lineItems.length
@@ -1754,8 +1756,10 @@ async function handleRequest(request: NextRequest) {
   let removableTargetCommitmentId = "";
   let removalStatus: "completed" | "removing" | "" = "";
   let removalError = "";
+  let plannedFingerprint = importFingerprint;
+  let combinedComponents: PlannedLine[] = [];
   if (sourceChangeOrder) {
-    const [claimError, removalTarget] = await Promise.all([
+    const [claim, removalTarget] = await Promise.all([
       inspectCommitmentMakerChangeOrderClaim({
         companyId,
         projectId,
@@ -1765,7 +1769,21 @@ async function handleRequest(request: NextRequest) {
       }),
       getCommitmentMakerChangeOrderRemovalTarget({ companyId, projectId, aliases: sourceAliases }),
     ]);
-    if (claimError) plan.validationErrors.push(claimError);
+    if (claim.blockReason) plan.validationErrors.push(claim.blockReason);
+    const group = plan.groups[0];
+    // A partial import must resume the same line layout it started writing.
+    if (group && claim.resumeFingerprint !== importFingerprint) {
+      const combined = combineApprovedChangeOrderLines(group.lineItems);
+      if (combined.componentLines.length) {
+        group.lineItems = combined.lineItems;
+        group.total = combined.lineItems.reduce((cents, line) => cents + Math.round(commitmentMakerLineAmount(line) * 100), 0) / 100;
+        combinedComponents = combined.componentLines;
+        plannedFingerprint = COMBINED_CO_FINGERPRINT_PREFIX + importFingerprint;
+      }
+    }
+    if (!claim.blockReason && claim.resumeFingerprint && claim.resumeFingerprint !== plannedFingerprint) {
+      plan.validationErrors.push("The change-order lines changed since the previous attempt. Review the lines already on the PO before retrying.");
+    }
     removableTargetCommitmentId = removalTarget?.targetCommitmentId || "";
     removalStatus = removalTarget?.status || "";
     removalError = removalTarget?.lastError || "";
@@ -1793,7 +1811,7 @@ async function handleRequest(request: NextRequest) {
     existingCommitmentId: target === "existing_purchase_order" ? existingCommitmentId : "",
     taskAssignees: null,
     costType: COMMITMENT_MAKER_COST_TYPE,
-    previewFingerprint: importFingerprint,
+    previewFingerprint: plannedFingerprint,
     sourceRowCount,
     skippedRows,
     warnings: [...new Set([...warnings, ...plan.warnings])],
@@ -1807,7 +1825,7 @@ async function handleRequest(request: NextRequest) {
   };
 
   if (mode === "preview") return NextResponse.json(preview);
-  if (!previewFingerprint || previewFingerprint !== importFingerprint) {
+  if (!previewFingerprint || previewFingerprint !== plannedFingerprint) {
     return NextResponse.json(
       { error: "The source, project, or target changed after preview. Preview it again before creating commitments." },
       { status: 409 }
@@ -1830,7 +1848,7 @@ async function handleRequest(request: NextRequest) {
         aliases: sourceAliases,
         targetKind: target,
         requestedTargetCommitmentId: target === "existing_purchase_order" ? existingCommitmentId : "",
-        requestFingerprint: importFingerprint,
+        requestFingerprint: plannedFingerprint,
       });
     } catch (error) {
       if (error instanceof CommitmentMakerChangeOrderClaimError) {
@@ -1976,6 +1994,10 @@ async function handleRequest(request: NextRequest) {
       }
       checkCreationBatch();
       const existingLines = await fetchContractLineItems({ accessToken, companyId, projectId, contractId });
+      const existingComponent = combinedComponents.find(line => lineAlreadyExists(line, existingLines));
+      if (existingComponent) {
+        throw new Error(`PO ${actualNumber} already contains a separate ${existingComponent.quantity} ${existingComponent.uom} line for "${existingComponent.description}". Review that line before adding the combined quantity.`);
+      }
       const priorOwnedLineItems = changeOrderClaim
         ? await findIncompleteChangeOrderOwnedLines({
             applicationId: changeOrderClaim.applicationId,
@@ -2357,7 +2379,9 @@ async function handleDelete(request: NextRequest) {
     sourceChangeOrderId: sourceChangeOrder.packageId,
     targetCommitmentId: removalTarget.targetCommitmentId,
   });
-  const plannedLines = plan.groups[0].lineItems;
+  const plannedLines = removalTarget.requestFingerprint.startsWith(COMBINED_CO_FINGERPRINT_PREFIX)
+    ? combineApprovedChangeOrderLines(plan.groups[0].lineItems).lineItems
+    : plan.groups[0].lineItems;
   const expectedLineCount = Number(audit?.createdLineItems);
   let ownedLines: CommitmentMakerOwnedLineItem[] | null = null;
   try {

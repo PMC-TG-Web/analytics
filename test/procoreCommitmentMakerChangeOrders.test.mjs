@@ -3,7 +3,7 @@ import fs from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import vm from "node:vm";
-import { commitmentMakerLineCreatePayload } from "../src/lib/procore/commitmentMaker.ts";
+import { combineApprovedChangeOrderLines, commitmentMakerLineAmount, commitmentMakerLineCreatePayload } from "../src/lib/procore/commitmentMaker.ts";
 
 function loadModule() {
   const source = fs.readFileSync("src/lib/procore/commitmentMakerChangeOrders.ts", "utf8");
@@ -124,6 +124,35 @@ test("splits uniquely matching estimate items into separate PCO lines", () => {
     { description: "#4 Rebar - 20' Pc", quantity: 6, unitCost: 7.41, amount: 44.46 },
     { description: "#6 Rebar - 20' Pc", quantity: 2, unitCost: 16.64, amount: 33.28 },
   ]);
+});
+
+test("CO concrete splits become one payable line and keep the separately priced mud mat", () => {
+  const { enrichApprovedChangeOrderLinesFromEstimate, approvedChangeOrderCommitmentGroup } = loadModule();
+  const material = { cost_code: "03-300-00-20", wbs_code: { id: "123", flat_code: "03-300-00-20.M" }, uom: "cy" };
+  const quantities = [6.5, 45, 14, 7];
+  const enriched = enrichApprovedChangeOrderLinesFromEstimate([
+    { ...material, quantity: 72.5, unit_cost: 141.11, amount: 10230.48 },
+    { ...material, description: "3000 PSI mud mat", uom: "ea", quantity: 73, unit_cost: 139.11, amount: 10155.03 },
+  ], quantities.map(quantity => ({ name: "4000 PSI concrete", uom: "cy", quantity, itemCost: quantity * 141.11 })));
+  const group = approvedChangeOrderCommitmentGroup({ number: "2", title: "Footers" }, enriched);
+  const planned = Array.from(group.lineItems, line => ({ ...line, wbsCodeId: line.sourceWbsCodeId }));
+  const { lineItems, componentLines } = combineApprovedChangeOrderLines(planned);
+  assert.deepEqual(componentLines.map(line => line.quantity), quantities);
+  assert.deepEqual(lineItems.map(commitmentMakerLineCreatePayload).map(line => [line.quantity, line.unit_cost, line.amount]), [
+    [72.5, 141.11, 10230.48], [73, 139.11, 10155.03],
+  ]);
+  assert.equal(lineItems.reduce((cents, line) => cents + Math.round(commitmentMakerLineAmount(line) * 100), 0), 2038551);
+  assert.equal(planned.length, 5);
+  assert.equal(planned[0].quantity, 6.5);
+});
+
+test("combined CO lines retain explicit cents, signed quantities, rates and source budget assignments", () => {
+  const line = { costCode: "03-300-00-20", costType: "M", sourceWbsCodeId: "123", wbsCodeId: "123", description: "CO2 - concrete",
+    uom: "cy", quantity: 3, unitCost: 1, subtotalOverride: 2.98 };
+  const distinct = [{ unitCost: 1.0001 }, { uom: "ea" }, { sourceWbsCodeId: "456" }, { wbsCodeId: "789" }, { description: "CO2 - grout" },
+    { quantity: -3, subtotalOverride: -2.98 }, { costType: "CON" }].map(change => ({ ...line, ...change }));
+  const { lineItems } = combineApprovedChangeOrderLines([line, line, ...distinct]);
+  assert.deepEqual(lineItems, [{ ...line, quantity: 6, subtotalOverride: 5.96 }, ...distinct]);
 });
 
 test("uses estimate sales details for marked-up credit PCO lines", () => {

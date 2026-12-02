@@ -48,8 +48,9 @@ function request(method, body, origin = 'https://example.test') {
   });
 }
 
-test('payroll endpoints reject non-owner, revoked access, and cross-origin writes before storage', async () => {
-  for (const options of [{ actor: null }, { actor: 'admin@example.invalid' }, { allowed: false }]) {
+test('payroll endpoints reject unapproved users, revoked access, and cross-origin writes before storage', async () => {
+  for (const options of [{ actor: null }, { actor: 'admin@example.invalid' }, { allowed: false },
+    { actor: 'david@pmcdecor.com', allowed: false }, { actor: 'jane@pmcdecor.com', allowed: false }]) {
     const app = setup(options);
     assert.equal((await app.GET(request('GET'))).status, 403);
     assert.equal((await app.POST(request('POST', fixture))).status, 403);
@@ -59,6 +60,16 @@ test('payroll endpoints reject non-owner, revoked access, and cross-origin write
   const app = setup();
   assert.equal((await app.POST(request('POST', fixture, 'https://other.example'))).status, 403);
   assert.equal(app.writes(), 0);
+});
+
+test('approved users with page permission can read the archive', async () => {
+  for (const actor of ['david@pmcdecor.com', 'jane@pmcdecor.com']) {
+    const app = setup({ actor });
+    assert.equal((await app.POST(request('POST', fixture))).status, 201);
+    const response = await app.GET(request('GET'));
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).data, fixture);
+  }
 });
 
 test('encrypted archives preserve full SSNs, are not cached, and cannot be overwritten', async () => {

@@ -30,10 +30,12 @@ test('full SSNs survive authenticated encryption and tampering is rejected', () 
   assert.deepEqual(payrollArchiveKey(key.toString('base64')), key);
 });
 
-test('only the authorized owner can access payroll, independent of other roles', () => {
+test('only approved users can access payroll, independent of other roles', () => {
   assert.equal(canAccessPayroll(null), false);
   assert.equal(canAccessPayroll('admin@example.invalid'), false);
-  assert.equal(canAccessPayroll(' TODD@PMCDECOR.COM '), true);
+  for (const email of [' TODD@PMCDECOR.COM ', 'david@pmcdecor.com', 'jane@pmcdecor.com']) {
+    assert.equal(canAccessPayroll(email), true);
+  }
   assert.deepEqual(apiPagePermissions('/api/accounting/pay-stubs', 'POST'), ['page:/accounting/pay-stubs']);
 });
 

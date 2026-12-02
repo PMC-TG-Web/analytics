@@ -1,8 +1,8 @@
 import { defineGuide } from './defineGuide.ts';
 
 export const payStubsGuide = defineGuide('pay-stubs', {
-  updated: '2026-12-01',
-  purpose: 'Review and print historical QuickBooks-style pay stubs. The initial rollout is private to the owner.',
+  updated: '2026-12-02',
+  purpose: 'Review and print historical QuickBooks-style pay stubs. Access is limited to approved users with page permission.',
   steps: [
     { title: 'Import the archive once', body: 'Choose Import payroll files and select the payroll-detail workbook and, optionally, the address and SSN workbooks together. The saved archive is not overwritten by another import.' },
     { title: 'Find a check', body: 'Search for an employee, select a paycheck, and review or print its stub. The SSN is masked initially; uncheck the option to show the full SSN.' },

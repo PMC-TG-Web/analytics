@@ -27,8 +27,8 @@ snapshot. Access to the page and API requires the
 ## Historical pay stubs
 
 The private `/accounting/pay-stubs` page loads one encrypted historical payroll archive
-from PostgreSQL. The initial rollout is limited to the owner, and the page permission
-must also be granted. Full SSNs supplied in the source are encrypted in the archive and
+from PostgreSQL. Access is limited to the owner and specifically approved users, and the
+page permission must also be granted. Full SSNs supplied in the source are encrypted in the archive and
 masked by default; the viewer can show the full value for printing.
 
 Before importing, apply migration `20261201140000_payroll_archive` to the intended

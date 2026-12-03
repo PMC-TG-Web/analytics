@@ -67,16 +67,17 @@ export function primaryEstimateAssemblyCatalogId(line: RecordValue): string {
   return /^[1-9]\d*$/.test(id) ? id : '';
 }
 
-function assemblyItemIdentity(item: RecordValue): string {
+const normalizedItemText = (value: unknown) => text(value).toLowerCase().replace(/\s+/g, ' ');
+
+function assemblyItemKey(item: RecordValue): string {
   // Estimate units and prices may be overridden. Match original item metadata,
   // never the editable line name, group name, quantity, units or price.
-  if (!text(item.name) || !text(item.description) || !text(item.type)) return '';
+  if (!text(item.name) || !text(item.type)) return '';
   // Procore may reclassify custom/subcontractor components after an estimate
   // was copied. This item category is independent of its budget cost type (LS).
   const type = text(item.type).toUpperCase();
   const identityType = ['CUSTOM', 'SUBCONTRACTOR'].includes(type) ? 'CUSTOM' : type;
-  return JSON.stringify([item.name, item.description, identityType, item.manufacturer, item.catalog_number]
-    .map(value => text(value).toLowerCase().replace(/\s+/g, ' ')));
+  return JSON.stringify([item.name, identityType, item.manufacturer, item.catalog_number].map(normalizedItemText));
 }
 
 /** Only copy coding fields; estimate-specific assignments and pricing stay authoritative. */
@@ -99,7 +100,7 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
         if (!Array.isArray(value)) return;
         for (const entry of value) {
           const item = estimateRecord(entry);
-          const key = assemblyItemIdentity(item);
+          const key = assemblyItemKey(item);
           if (key) index.set(key, [...(index.get(key) || []), { assemblyId, item }]);
           visit(item.sub_items);
         }
@@ -116,10 +117,16 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
   };
   for (const line of lines) {
     const catalogId = primaryEstimateAssemblyCatalogId(line);
-    const candidates = assemblyIndexes.get(catalogId)?.get(assemblyItemIdentity(estimateRecord(line.cost_item))) || [];
+    const item = estimateRecord(line.cost_item);
+    const matches = assemblyIndexes.get(catalogId)?.get(assemblyItemKey(item)) || [];
+    const description = normalizedItemText(item.description);
+    const candidates = description
+      ? matches.filter(candidate => normalizedItemText(candidate.item.description) === description)
+      : matches;
     candidatesByLine.set(line, candidates);
     const scope = scopeKey(line, catalogId);
-    if (!scope || !candidates.length) continue;
+    // A child with a blank description cannot establish its own parent assembly.
+    if (!description || !scope || !candidates.length) continue;
     const parents = new Set(candidates.map(candidate => candidate.assemblyId));
     const common = commonAssemblies.get(scope);
     // A group can identify an assembly only when every matching original item
@@ -137,8 +144,12 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
     let catalog = /^[1-9]\d*$/.test(text(item.id)) ? byId.get(text(item.id)) : undefined;
     if (catalogId) {
       let candidates = candidatesByLine.get(line) || [];
-      if (new Set(candidates.map(assignmentKey)).size > 1) {
-        const common = commonAssemblies.get(scopeKey(line, catalogId));
+      const common = commonAssemblies.get(scopeKey(line, catalogId));
+      if (!text(item.description)) {
+        if (common?.size !== 1) return line;
+        candidates = candidates.filter(candidate => common.has(candidate.assemblyId));
+        if (candidates.length !== 1) return line;
+      } else if (new Set(candidates.map(assignmentKey)).size > 1) {
         candidates = common?.size ? candidates.filter(candidate => common.has(candidate.assemblyId)) : [];
       }
       const assignments = new Set(candidates.map(assignmentKey));

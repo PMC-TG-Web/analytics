@@ -245,6 +245,11 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
     ],
   };
   const actions = [];
+  const email = 'auction-operator@example.test';
+  await context.route('**/api/auth/me', route => route.fulfill({ json: { email, name: 'Auction operator' } }));
+  await context.route('**/api/permissions/me', route => route.fulfill({
+    json: { success: true, data: { email, permissions: ['OWNER'] } },
+  }));
   await context.route('**/api/banquet-bucks?*', route => route.fulfill({ json: state }));
   await context.route('**/api/banquet-bucks', async route => {
     const { action } = route.request().postDataJSON();
@@ -276,6 +281,54 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
     const winner = page.getByLabel('Auction winner', { exact: true });
     await winner.waitFor();
     await page.getByRole('button', { name: 'Sold! Enter Winner' }).waitFor({ state: 'visible' });
+
+    const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+    await page.waitForFunction(() => document.querySelectorAll('nav[aria-label="Main navigation"] a').length >= 15);
+    await screenshot(page, 'auction-navigation-closed-390');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 768, height: 1024 }]) {
+      await page.setViewportSize(viewport);
+      const height = await navigation.evaluate(element => element.closest('header').getBoundingClientRect().height);
+      assert.ok(height <= 80, `mobile navigation stays compact at ${viewport.width}px, but was ${height}px tall`);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menuButton = navigation.getByRole('button', { name: 'Navigation menu' });
+    const employeesLink = navigation.getByRole('link', { name: 'Employees', exact: true });
+    assert.equal(await menuButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(await employeesLink.isVisible(), false, 'navigation links start collapsed on phones');
+    await menuButton.tap();
+    assert.equal(await menuButton.getAttribute('aria-expanded'), 'true');
+    assert.equal(await employeesLink.isVisible(), true, 'permitted links remain available in the menu');
+    assert.equal(await navigation.getByRole('button', { name: 'Sign Out' }).isVisible(), true);
+    const menuSize = await menuButton.evaluate(element => {
+      const panel = document.getElementById(element.getAttribute('aria-controls'));
+      return { height: panel.getBoundingClientRect().height, viewport: innerHeight, scrollHeight: panel.scrollHeight };
+    });
+    assert.ok(menuSize.height <= menuSize.viewport * 0.7 + 1 && menuSize.scrollHeight > menuSize.height,
+      'the expanded menu is bounded and scrollable');
+    const linkHeights = await navigation.locator('a').evaluateAll(links => links.map(link => link.getBoundingClientRect().height));
+    assert.ok(linkHeights.every(height => height >= 44), 'mobile navigation links have usable touch targets');
+    await screenshot(page, 'auction-navigation-open-390');
+    const signOut = navigation.getByRole('button', { name: 'Sign Out' });
+    await signOut.scrollIntoViewIfNeeded();
+    const signOutPosition = await signOut.evaluate(element => {
+      const panel = element.parentElement.getBoundingClientRect();
+      const button = element.getBoundingClientRect();
+      return { panelTop: panel.top, panelBottom: panel.bottom, top: button.top, bottom: button.bottom };
+    });
+    assert.ok(signOutPosition.top >= signOutPosition.panelTop && signOutPosition.bottom <= signOutPosition.panelBottom,
+      'the bottom of the mobile menu can be reached by scrolling');
+    await page.touchscreen.tap(8, 150);
+    assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'tapping the page closes the menu');
+    await menuButton.focus();
+    await menuButton.press('Enter');
+    await menuButton.press('Escape');
+    assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'Escape closes the menu');
+    assert.equal(await menuButton.evaluate(element => element === document.activeElement), true);
+    await menuButton.press('Enter');
+    await signOut.focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await menuButton.getAttribute('aria-expanded'), 'false', 'leaving the menu with Tab closes it');
+
     await winner.tap();
     await winner.fill('alex');
     const suggestions = page.getByRole('listbox', { name: 'Matching employees' });
@@ -324,6 +377,10 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
         assert.ok(metrics.inputFont >= 16, 'mobile input text is at least 16px');
         assert.ok(metrics.targets.every(target => target.width >= 44 && target.height >= 44),
           `mobile controls have usable touch targets: ${JSON.stringify(metrics.targets)}`);
+      }
+      if (viewport.width === 1280) {
+        assert.equal(await menuButton.isVisible(), false, 'desktop keeps the full navigation');
+        assert.equal(await employeesLink.isVisible(), true);
       }
       if ([320, 390, 1280].includes(viewport.width)) await screenshot(page, `auction-layout-${viewport.width}`);
       if (viewport.width === 320) {
@@ -375,6 +432,47 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
     await page.getByRole('button', { name: 'Undo item 14' }).waitFor();
     assert.deepEqual(actions[2], { type: 'awardItem', participantId: 'alex', itemNumber: 14, price: 7 },
       'Enter still submits an exact winner name');
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test('mobile auction navigation shows access errors and only permitted links', { skip: !enabled, timeout: 60_000 }, async () => {
+  const url = new URL(base);
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'browser tests must stay local');
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+  const email = 'limited-auction-operator@example.test';
+  let permissionStatus = 503;
+  await context.route('**/api/auth/me', route => route.fulfill({ json: { email, name: 'Auction operator' } }));
+  await context.route('**/api/permissions/me', route => route.fulfill({
+    status: permissionStatus,
+    json: { success: permissionStatus === 200, data: { email, permissions: ['page:/banquet-bucks'] } },
+  }));
+  await context.route('**/api/banquet-bucks?*', route => route.fulfill({
+    json: { year: 2025, years: [2025], nextAuctionItem: 1, updatedAt: null, participants: [] },
+  }));
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}/banquet-bucks/auction?year=2025`);
+    const navigation = page.getByRole('navigation', { name: 'Main navigation' });
+    const menuButton = navigation.getByRole('button', { name: 'Navigation menu' });
+    await navigation.getByRole('status').filter({ hasText: 'Navigation unavailable' }).waitFor();
+    assert.ok(await navigation.evaluate(element => element.closest('header').getBoundingClientRect().height) <= 80,
+      'permission errors remain visible without expanding the header');
+    await menuButton.tap();
+    assert.equal(await navigation.getByRole('link', { name: 'Help', exact: true }).isVisible(), true);
+    assert.equal(await navigation.getByRole('button', { name: 'Sign Out' }).isVisible(), true);
+    assert.equal(await navigation.locator('a[href="/employees"]').count(), 0, 'failed reads do not expose restricted links');
+
+    permissionStatus = 200;
+    await page.reload();
+    await navigation.locator('a[href="/banquet-bucks"]').waitFor({ state: 'attached' });
+    await menuButton.tap();
+    assert.equal(await navigation.getByRole('link', { name: 'Banquet Bucks', exact: true }).isVisible(), true);
+    assert.equal(await navigation.getByRole('link', { name: 'Help', exact: true }).isVisible(), true);
+    assert.equal(await navigation.locator('a[href="/employees"]').count(), 0, 'the menu respects page permissions');
   } finally {
     await context.close();
     await browser.close();

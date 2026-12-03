@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  nextOpenItem, parseBanquetAction, parseBanquetYear, parseEmployeeFile, parseHireDate, rankVotingResults, banquetExportRows,
+  nextOpenItem, parseBanquetAction, parseBanquetYear, parseEmployeeFile, parseHireDate, rankVotingResults, banquetExportRows, newAuctionWinner,
 } from '../src/lib/banquetBucks.ts';
 import { resolvePermissionForPath } from '../src/lib/permissionRoutes.js';
 import { apiPagePermissions } from '../src/lib/independentPagePermissions.js';
@@ -72,13 +72,40 @@ test('the next item skips items already sold and the export lists items and game
   assert.equal(row['Items Won'], '#2 (60)'); assert.equal(row.MVP, 125); assert.equal(row['Concrete Yardage'], '');
 });
 
-test('Banquet Bucks has independent page/API/help access, a voting supporting page and admin defaults', () => {
-  for (const path of ['/banquet-bucks', '/banquet-bucks/voting', '/help/banquet-bucks', '/api/banquet-bucks']) assert.equal(resolvePermissionForPath(path), 'banquet-bucks');
+test('Banquet Bucks has independent page/API/help access, supporting pages and admin defaults', () => {
+  for (const path of ['/banquet-bucks', '/banquet-bucks/auction', '/banquet-bucks/voting', '/help/banquet-bucks', '/api/banquet-bucks']) assert.equal(resolvePermissionForPath(path), 'banquet-bucks');
   assert.equal(resolvePermissionForPath('/api/banquet-bucks-unrelated'), null);
-  assert.deepEqual(apiPagePermissions('/api/banquet-bucks'), ['page:/banquet-bucks', 'page:/banquet-bucks/voting']);
+  assert.deepEqual(apiPagePermissions('/api/banquet-bucks'), ['page:/banquet-bucks', 'page:/banquet-bucks/auction', 'page:/banquet-bucks/voting']);
   const auction = expandAssignedPermissions(['page:/banquet-bucks']);
   assert.ok(auction.includes('page:/banquet-bucks/voting')); assert.ok(auction.includes('page:/help/banquet-bucks'));
+  assert.ok(auction.includes('page:/banquet-bucks/auction'));
   assert.ok(!expandAssignedPermissions(['page:/banquet-bucks/voting']).includes('page:/banquet-bucks'));
   for (const role of ['OWNER', 'ADMIN']) assert.ok(expandAssignedPermissions([role]).includes('page:/banquet-bucks'));
   for (const role of ['MANAGER', 'FIELD', 'EMPLOYEE']) assert.ok(!expandAssignedPermissions([role]).includes('page:/banquet-bucks'));
+});
+
+const auctionState = (items = [], bucks = 300, year = 2025) => ({
+  year, years: [year], nextAuctionItem: 1, updatedAt: null,
+  participants: [{ id: 'pat', name: 'Pat Smith', hireDate: null, yearsEmployed: null, bucks, games: {}, votes: {}, items }],
+});
+
+test('winner announcements use saved sale balances, never initial loads, balance adjustments, refunds or a different year', () => {
+  const sold = auctionState([{ itemNumber: 1, price: 250, awardedAt: '2026-12-02T18:00:00.000Z' }], 50);
+  assert.equal(newAuctionWinner(null, sold), null);
+  assert.equal(newAuctionWinner(sold, sold), null);
+  assert.equal(newAuctionWinner(sold, { ...sold, year: 2026 }), null);
+  assert.equal(newAuctionWinner(sold, auctionState()), null);
+  assert.equal(newAuctionWinner(sold, auctionState(sold.participants[0].items, 100)), null);
+  const winner = newAuctionWinner(auctionState(), sold);
+  assert.equal(winner.name, 'Pat Smith');
+  assert.equal(winner.bucks, 50);
+  assert.equal(winner.price, 250);
+  assert.equal(winner.itemNumber, 1);
+});
+
+test('the most recently saved sale wins even for out-of-order item numbers and a re-awarded item', () => {
+  const first = { itemNumber: 20, price: 50, awardedAt: '2026-12-02T18:00:00.000Z' };
+  const latest = { itemNumber: 2, price: 25, awardedAt: '2026-12-02T18:00:01.000Z' };
+  assert.equal(newAuctionWinner(auctionState(), auctionState([first, latest], 225)).itemNumber, 2);
+  assert.equal(newAuctionWinner(auctionState([first]), auctionState([{ ...first, awardedAt: latest.awardedAt }])).itemNumber, 20);
 });

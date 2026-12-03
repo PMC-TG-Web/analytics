@@ -43,6 +43,7 @@ export const PAGE_PATHS = APP_PAGES.flatMap(page => page.pathname === '/help/[sl
 export const SUPPORTING_PAGE_PARENTS = {
   ...Object.fromEntries(HELP_GUIDE_SUMMARIES.map(guide => [`/help/${guide.slug}`, [guide.pagePath]])),
   '/analytics/productivity': ['/analytics'],
+  '/banquet-bucks/auction': ['/banquet-bucks'],
   '/banquet-bucks/voting': ['/banquet-bucks'],
   '/pm-dashboard/changes': ['/pm-dashboard'],
   '/procore/review': ['/procore/test'],
@@ -114,7 +115,7 @@ export function updateIndependentPagePermission(assigned, path, enabled) {
 // API consumers are reviewed explicitly; discovery never infers or grants API access.
 // Shared endpoints accept any authorized consuming page, without unlocking sibling pages.
 const API_PAGE_RULES = [
-  ['/api/banquet-bucks', ['/banquet-bucks', '/banquet-bucks/voting']],
+  ['/api/banquet-bucks', ['/banquet-bucks', '/banquet-bucks/auction', '/banquet-bucks/voting']],
   ['/api/accounting/pay-stubs', ['/accounting/pay-stubs']],
   ['/api/accounting/job-closeout', ['/accounting/job-closeout']],
   ['/api/steel-needs', ['/steel-needs']],

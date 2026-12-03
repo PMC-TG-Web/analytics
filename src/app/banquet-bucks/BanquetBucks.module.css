@@ -1,9 +1,20 @@
 .page {
   min-height: calc(100vh - 92px);
   padding: 14px 10px 28px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: #f2eee5;
   color: #222;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.page:fullscreen {
+  width: 100%;
+  height: 100vh;
+  min-height: 100vh;
+  overflow: auto;
+}
+
+.page:fullscreen::backdrop {
+  background: #f2eee5;
 }
 
 .container {
@@ -18,7 +29,7 @@
   justify-content: center;
   gap: 18px;
   margin: 2px 6px 14px;
-  color: #fff;
+  color: #241a0e;
   text-align: center;
 }
 
@@ -31,12 +42,11 @@
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.15;
-  text-shadow: 2px 2px 4px rgb(0 0 0 / 30%);
 }
 
 .summary {
   margin-top: 5px;
-  color: #f5f3ff;
+  color: #493b2b;
   font-size: 0.9rem;
 }
 
@@ -57,8 +67,8 @@
 .toolbarInput:focus,
 .searchInput:focus,
 .formInput:focus {
-  border-color: #667eea;
-  outline: 3px solid rgb(255 255 255 / 70%);
+  border-color: #704300;
+  outline: 3px solid #a36d00;
   outline-offset: 1px;
 }
 
@@ -100,7 +110,7 @@
 .itemChip:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px #4c35b3;
+  box-shadow: 0 0 0 5px #704300;
 }
 
 .button:disabled {
@@ -118,7 +128,7 @@
 .toolbarField {
   display: grid;
   gap: 3px;
-  color: #fff;
+  color: #33291c;
   font-size: 12px;
   font-weight: 600;
 }
@@ -156,31 +166,23 @@
 .upload:focus-within {
   outline: 3px solid #fff;
   outline-offset: 2px;
-  box-shadow: 0 0 0 5px #4c35b3;
-}
-
-.searchRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  box-shadow: 0 0 0 5px #704300;
 }
 
 .searchInput {
-  width: min(100%, 300px);
+  width: min(100%, 240px);
   font-size: 14px;
 }
 
 .status {
   min-height: 20px;
-  color: #fff;
+  color: #33291c;
   font-size: 14px;
   font-weight: 600;
 }
 
-.error { color: #fff; }
-.success { color: #f0fff4; }
+.error { color: #9b1c1c; }
+.success { color: #176232; }
 
 .section {
   position: relative;
@@ -193,6 +195,162 @@
 
 .tableSection {
   padding: 15px;
+}
+
+.page.projectorMode {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px;
+}
+
+.projectorMode .container {
+  display: flex;
+  height: 100%;
+  max-width: none;
+  flex-direction: column;
+}
+
+.projectorMode .container > * {
+  flex-shrink: 0;
+}
+
+.projectorMode .heading {
+  margin-bottom: 6px;
+}
+
+:global(body):has(.projectorMode) > :global(header),
+:global(body):has(.projectorMode) :global(nav[aria-label="Page help"]) {
+  display: none;
+}
+
+:global(body):has(.projectorMode) :global(.app-content-with-nav) {
+  padding-top: 0;
+}
+
+.projectorMode .toolbar {
+  margin-bottom: 8px;
+}
+
+.projectorMode .status:empty {
+  display: none;
+}
+
+.projectorMode .tableSection {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  margin-bottom: 0;
+  padding: 10px;
+}
+
+.projectorMode .winnerAnnouncement {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(36 26 14 / 72%);
+  padding: 2vmin;
+}
+
+.projectorMode .winnerCard {
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  gap: 1.5vh;
+  overflow: hidden;
+  margin: 0;
+  border-width: max(6px, 0.8vmin);
+  border-radius: 2vmin;
+  padding: 4vh 4vw;
+}
+
+.projectorMode .winnerCard > div {
+  display: grid;
+  gap: 1vh;
+}
+
+.projectorMode .winnerTrophy {
+  width: min(12vh, 12vw);
+  height: min(12vh, 12vw);
+}
+
+.projectorMode .winnerTitle {
+  font-size: min(13vh, 11vw);
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.projectorMode .winnerName {
+  margin: 0;
+  font-size: min(12vh, 7vw);
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.projectorMode .winnerDetail {
+  font-size: min(4.5vh, 3.2vw);
+  font-weight: 600;
+}
+
+.projectorMode .winnerBalance {
+  font-size: min(4vh, 3vw);
+  font-weight: 600;
+}
+
+.projectorMode .winnerBalance strong {
+  font-size: min(12vh, 10vw);
+}
+
+.projectorMode .winnerDismiss {
+  top: 1.5vh;
+  right: 1.5vw;
+  min-height: 40px;
+  font-size: max(16px, 1.6vh);
+}
+.projectorList {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projectorList li {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #e4dfd5;
+  padding: 2px 6px;
+  color: #241a0e;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.projectorName {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.projectorRank {
+  color: #655540;
+}
+
+.projectorBucks {
+  flex: 0 0 auto;
+  color: #176232;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .tableScroll {
@@ -309,6 +467,7 @@
 }
 
 .itemChip {
+  display: inline-block;
   margin: 2px;
   border: 0;
   border-radius: 12px;
@@ -317,7 +476,166 @@
   color: #713f12;
   font: inherit;
   font-weight: 600;
+}
+
+.auctionContainer {
+  max-width: 1200px;
+}
+
+.auctionForm {
+  margin-top: 24px;
+  padding: clamp(18px, 3vw, 32px);
+}
+
+.auctionFields {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.6fr) minmax(120px, 0.8fr) minmax(180px, 1.5fr) auto;
+  align-items: end;
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.auctionFields .formField {
+  min-width: 0;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.auctionFields .formInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.soldButton {
+  min-height: 56px;
+  font-size: 16px;
+}
+
+.auctionHint {
+  margin: 16px 0 0;
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.salesTable {
+  min-width: 520px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.salesTable td,
+.salesTable th {
+  padding: 14px;
+}
+
+.winnerCard {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 3vw, 48px);
+  overflow: hidden;
+  margin-bottom: 20px;
+  border: 4px solid #a36d00;
+  border-radius: 12px;
+  background: #fffbea;
+  padding: 36px 26px;
+  color: #241a0e;
+  box-shadow: 0 14px 36px rgb(25 12 50 / 35%);
+  text-align: center;
+  animation: winnerReveal 650ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.winnerTitle {
+  margin: 0;
+  color: #704300;
+  font-size: clamp(28px, 4vw, 48px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.winnerName {
+  margin: 8px 0;
+  font-size: clamp(24px, 3.5vw, 42px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.winnerDetail {
+  margin: 0;
+  color: #49351c;
+  font-size: 16px;
+}
+
+.winnerTrophy {
+  width: 80px;
+  height: 80px;
+  flex: 0 0 auto;
+  color: #704300;
+}
+
+.winnerBalance {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 18px;
+}
+
+.winnerBalance strong {
+  color: #704300;
+  font-size: clamp(32px, 5vw, 60px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.winnerDismiss {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 4px 8px;
+  color: #49351c;
+  font: inherit;
+  font-size: 12px;
   cursor: pointer;
+}
+
+.winnerDismiss:hover {
+  background: #f3e5b6;
+}
+
+.winnerDismiss:focus-visible {
+  outline: 2px solid #704300;
+  outline-offset: 2px;
+}
+
+@keyframes winnerReveal {
+  from { transform: scale(0.94); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winnerCard { animation: none; }
+}
+
+@media (max-width: 760px) {
+  .auctionFields { grid-template-columns: 1fr 1fr; }
+  .winnerTrophy { width: 48px; height: 48px; }
+}
+
+@media (max-width: 440px) {
+  .auctionFields { grid-template-columns: 1fr; }
+  .winnerCard { gap: 16px; padding: 38px 16px 24px; }
 }
 
 .emptyState {
@@ -371,7 +689,7 @@
 }
 
 .formInput:focus {
-  outline-color: #c7d2fe;
+  outline-color: #a36d00;
 }
 
 .voteTable {
@@ -623,8 +941,8 @@
     width: 100%;
   }
 
-  .searchRow > * {
-    flex: 1 1 auto;
+  .searchInput {
+    flex: 1 1 100%;
   }
 
   .section {

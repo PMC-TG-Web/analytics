@@ -98,6 +98,12 @@ export const APP_PAGES = [
     ]
   },
   {
+    "pathname": "/banquet-bucks/auction",
+    "sources": [
+      "banquet-bucks/auction/page.tsx"
+    ]
+  },
+  {
     "pathname": "/banquet-bucks/voting",
     "sources": [
       "banquet-bucks/voting/page.tsx"

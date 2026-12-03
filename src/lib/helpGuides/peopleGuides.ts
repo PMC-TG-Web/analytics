@@ -268,13 +268,13 @@ export const peopleGuides = [
     ],
   }),
   defineGuide('banquet-bucks', {
-    updated: '2026-12-02',
+    updated: '2026-12-03',
     purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
     steps: [
       { title: 'Choose the banquet year', body: [
         'The year box at the top starts on the current year. Each year has its own employees, awards, votes and auction items.',
         'Choose a different year to view or manage its separate banquet.',
-        'The Voting page uses the same year as the auction.',
+        'The Points Table, Auction and Voting pages use the same selected year when you follow their links.',
       ] },
       { title: 'Load the employees', body: [
         'Press **Upload employee file** and choose a CSV file with the columns Employee Name, Hire Date, Years and Banquet Bucks. A file with only a name and bucks also works.',
@@ -294,15 +294,17 @@ export const peopleGuides = [
         'Applying again after a correction replaces those winnings instead of adding them twice. Categories without votes are not changed.',
       ] },
       { title: 'Run the auction', body: [
-        'The employee table is sorted by remaining bucks, highest first. Enter the **Auction item #** and **Winning price** in the top controls, choose a **Winner**, and press **Award Specific Item #**. The price comes off their bucks.',
-        'You can also enter the item number and price, then press **Award Item** on the winner’s row. The table heading shows the next item number. Press **Skip Current Item** to move past an item that was not sold.',
-        'Each item can be sold once. Click an item in **Items won** to return it and refund the price.',
+        'The Points Table and Projector View are sorted alphabetically by employee name. Press **Open Auction** for the separate auction-entry page, then enter the **Auction item #**, **Winning price** and **Winner**. Choose an employee from the name suggestions and press Enter or **Sold! Enter Winner**.',
+        'Use **Projector View** on the Points Table to hide navigation, awards and editing controls. Employee names and balances automatically resize and rearrange to fill the available screen, including Full Screen. Press **Show Awards & Editing** to return to the full table. Projector View shows everyone even if the employee search was previously filtered.',
+        'After the sale saves, the price comes off the winner’s points. A **WINNER!!!** card shows their name, item, price and points left for 30 seconds. In Projector View it becomes a large announcement over the employee board, including in Full Screen. You can dismiss it sooner. Initial page loads and refunds do not trigger a celebration.',
+        'Use **Open Points Table** on the Auction page to open the display in another tab. Keep the same year selected on both pages. **Full Screen** hides the application navigation for a larger display.',
+        'The next item number advances automatically. Press **Skip Current Item** to move past an item that was not sold. Each item can be sold once; use **Undo Sale** in Sold Items to return it and refund the price.',
       ] },
       { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. **Clear** followed by the year deletes everything for that year after you confirm.' },
     ],
     data: [
       'Employees, winnings, votes and auction items are typed in or uploaded on these pages and saved in the application by banquet year.',
-      'The pages refresh about every 15 seconds and whenever you return to the window, so changes made on another computer appear shortly. Press **Refresh** to check at once.',
+      'Visible pages refresh about every 3 seconds and whenever you return to the window. Tabs in the same browser also refresh immediately after a saved change. Press **Refresh** to check at once.',
       'Every change is checked on the server: a person cannot spend more bucks than they have, and an item cannot be sold twice.',
       'Employee names are not taken from payroll or the employee list; they come only from the uploaded file or the Add participant form.',
     ],
@@ -316,7 +318,7 @@ export const peopleGuides = [
     checks: [
       'A change does not appear on another computer: wait a few seconds or press **Refresh**. Both computers must have the same year selected.',
       'Award item says there are not enough bucks: check the winning price and the person’s balance. Use **Adjust** only if the balance itself is wrong.',
-      'An item is already sold: return it from the first winner’s **Items won** before awarding it again.',
+      'An item is already sold: use **Undo Sale** on the Auction page before awarding it again.',
       'Upload reports problem lines: fix the names, dates or bucks in those lines of the file and upload it again. Duplicate names are not allowed.',
       'The Voting page cannot apply results: only people with access to the auction page can apply results or change winnings.',
     ],

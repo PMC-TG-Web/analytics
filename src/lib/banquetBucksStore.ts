@@ -35,7 +35,7 @@ export async function loadBanquetState(db: Pick<Db, 'banquetBucksEvent' | 'banqu
     bucks: row.bucks,
     games: Object.fromEntries(row.gameAwards.filter(award => GAME_KEYS.has(award.game))
       .map(award => [award.game, { amount: award.amount, source: award.source === 'voting' ? 'voting' : 'manual' }])),
-    items: row.auctionAwards.map(award => ({ itemNumber: award.itemNumber, price: award.price })),
+    items: row.auctionAwards.map(award => ({ itemNumber: award.itemNumber, price: award.price, awardedAt: award.awardedAt.toISOString() })),
     votes: Object.fromEntries(row.votes.filter(vote => CATEGORY_KEYS.has(vote.category) && vote.count > 0)
       .map(vote => [vote.category, vote.count])),
   }));
@@ -199,7 +199,7 @@ export async function applyBanquetAction(db: Db, year: number, action: BanquetAc
       const message = await applyInTransaction(tx, year, action, actor);
       await tx.banquetBucksEvent.update({ where: { year }, data: { updatedBy: actor } });
       return { message, state: await loadBanquetState(tx, year) };
-    }, { timeout: 20_000 });
+    }, { timeout: 15_000 }); // Prisma Accelerate rejects interactive transactions longer than 15s.
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       throw new BanquetActionError('Someone else just made the same change. Refresh and try again.');

@@ -1,46 +1,33 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   BANQUET_GAMES, banquetExportRows, currentBanquetYear, formatHireDate, parseEmployeeFile, parseParticipantInput,
-  type BanquetParticipant,
 } from '@/lib/banquetBucks';
 import AmountButton from './AmountButton';
+import FullscreenButton from './FullscreenButton';
+import ProjectorBalances from './ProjectorBalances';
+import WinnerAnnouncement from './WinnerAnnouncement';
 import styles from './BanquetBucks.module.css';
 import { useBanquetBucks } from './useBanquetBucks';
 
 export default function BanquetBucksPage() {
   const { year, setYear, state, loading, saving, error, message, setError, reload, run } = useBanquetBucks();
-  const [price, setPrice] = useState('');
-  const [customItem, setCustomItem] = useState('');
+  const pageRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState('');
-  const [selectedParticipantId, setSelectedParticipantId] = useState('');
+  const [projectorView, setProjectorView] = useState(false);
   const [newParticipant, setNewParticipant] = useState({ name: '', hireDate: '', yearsEmployed: '', bucks: '' });
 
   const participants = useMemo(() => state?.participants ?? [], [state]);
+  const sortedParticipants = useMemo(() => [...participants]
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [participants]);
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return [...participants]
-      .filter(participant => !term || participant.name.toLowerCase().includes(term))
-      .sort((a, b) => b.bucks - a.bucks || a.name.localeCompare(b.name));
-  }, [participants, search]);
+    return sortedParticipants.filter(participant => !term || participant.name.toLowerCase().includes(term));
+  }, [sortedParticipants, search]);
   const totalBucks = participants.reduce((sum, participant) => sum + participant.bucks, 0);
-  const nextItem = state?.nextAuctionItem ?? 1;
-  const itemNumber = customItem.trim() ? Number(customItem) : nextItem;
-  const priceValue = Number(price);
-  const selectedParticipant = participants.find(participant => participant.id === selectedParticipantId);
   const yearChoices = [...new Set([...(state?.years ?? []), currentBanquetYear(), currentBanquetYear() + 1, year])].sort((a, b) => b - a);
-
-  const awardItem = async (participant: BanquetParticipant) => {
-    if (!Number.isSafeInteger(itemNumber) || itemNumber < 1) return setError('Enter a valid item number.');
-    if (!Number.isSafeInteger(priceValue) || priceValue < 1) return setError('Enter the winning price before choosing the winner.');
-    if (await run({ type: 'awardItem', participantId: participant.id, itemNumber, price: priceValue })) { setPrice(''); setCustomItem(''); }
-  };
-
-  const undoItem = (participant: BanquetParticipant, item: BanquetParticipant['items'][number]) => {
-    if (confirm(`Return item #${item.itemNumber} and refund ${participant.name} ${item.price} bucks?`)) void run({ type: 'undoItem', itemNumber: item.itemNumber });
-  };
 
   const upload = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -76,11 +63,11 @@ export default function BanquetBucksPage() {
     if (await run({ type: 'addParticipant', participant })) setNewParticipant({ name: '', hireDate: '', yearsEmployed: '', bucks: '' });
   };
 
-  return <main className={styles.page}>
+  return <main ref={pageRef} className={`${styles.page} ${projectorView ? styles.projectorMode : ''}`}>
     <div className={styles.container}>
     <header className={styles.heading}>
       <div className={styles.headingText}>
-        <h1>Banquet Bucks Auction</h1>
+        <h1>Banquet Bucks Points</h1>
         <p className={styles.summary}>{participants.length} participants · {totalBucks.toLocaleString()} bucks remaining</p>
       </div>
     </header>
@@ -92,31 +79,12 @@ export default function BanquetBucksPage() {
           {yearChoices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
         </select>
       </label>
-      <Link href={`/banquet-bucks/voting?year=${year}`} className={`${styles.button} ${styles.purple}`}>🗳️ Go to Voting</Link>
-      <button className={`${styles.button} ${styles.orange}`} disabled={saving || !state}
-        onClick={() => { if (confirm(`Skip Auction Item #${nextItem}?`)) void run({ type: 'skipItem', itemNumber: nextItem }); }}>
-        Skip Current Item
+      <button type="button" className={`${styles.button} ${styles.orange}`} onClick={() => setProjectorView(!projectorView)}>
+        {projectorView ? 'Show Awards & Editing' : 'Projector View'}
       </button>
-      <label className={styles.toolbarField}>Auction item #
-        <input aria-label="Auction item number" type="number" min={1} step={1} className={styles.toolbarInput}
-          value={customItem || String(nextItem)} onChange={event => setCustomItem(event.target.value === String(nextItem) ? '' : event.target.value)} />
-      </label>
-      <label className={styles.toolbarField}>Winning price
-        <input aria-label="Winning price" type="number" min={1} step={1} className={`${styles.toolbarInput} ${styles.priceInput}`}
-          value={price} onChange={event => setPrice(event.target.value)} placeholder="Bucks" />
-      </label>
-      <label className={styles.toolbarField}>Winner
-        <select aria-label="Auction winner" className={`${styles.toolbarInput} ${styles.winnerSelect}`} value={selectedParticipantId}
-          onChange={event => setSelectedParticipantId(event.target.value)} disabled={saving || !participants.length}>
-          <option value="">Choose employee</option>
-          {participants.map(participant => <option key={participant.id} value={participant.id}>{participant.name}</option>)}
-        </select>
-      </label>
-      <button className={`${styles.button} ${styles.blue}`} disabled={saving || !participants.length}
-        onClick={() => {
-          if (!selectedParticipant) return setError('Choose an employee to award this item to.');
-          void awardItem(selectedParticipant);
-        }}>Award Specific Item #</button>
+      {!projectorView && <>
+      <Link href={`/banquet-bucks/auction?year=${year}`} className={`${styles.button} ${styles.orange}`}>Open Auction</Link>
+      <Link href={`/banquet-bucks/voting?year=${year}`} className={`${styles.button} ${styles.purple}`}>🗳️ Go to Voting</Link>
       <button className={`${styles.button} ${styles.teal}`} onClick={() => void exportExcel()} disabled={!participants.length}>📥 Download Excel</button>
       <label className={`${styles.button} ${styles.upload}`}>📁 Upload Employee File
         <input type="file" accept=".csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving} />
@@ -126,29 +94,29 @@ export default function BanquetBucksPage() {
         Clear {year}
       </button>
       <Link href="/help/banquet-bucks" className={`${styles.button} ${styles.blue}`}>Info / Help</Link>
+      </>}
       <button className={`${styles.button} ${styles.green}`} onClick={() => void reload()} disabled={loading || saving}>{loading ? 'Refreshing…' : 'Refresh'}</button>
-    </div>
-
-    <div className={styles.searchRow}>
-      <input aria-label="Find employee" type="search" placeholder="Find employee" className={styles.searchInput} value={search} onChange={event => setSearch(event.target.value)} />
+      <FullscreenButton targetRef={pageRef} onError={setError} />
+      {!projectorView && <input aria-label="Find employee" type="search" placeholder="Find employee" className={styles.searchInput} value={search} onChange={event => setSearch(event.target.value)} />}
     </div>
 
     <div aria-live="polite" className={styles.status}>
       {error ? <p role="alert" className={styles.error}>{error}</p> : message ? <p className={styles.success}>{message}</p> : saving ? <p>Saving…</p> : null}
     </div>
 
-    <section className={`${styles.section} ${styles.tableSection}`} aria-label="Auction participants">
+    <WinnerAnnouncement key={year} state={state?.year === year ? state : null} />
+
+    <section className={`${styles.section} ${styles.tableSection}`} aria-label="Employee points">
       {!state || loading ? <div className={styles.emptyState} role="status">
         {loading ? 'Loading the employee list…' : 'The saved list could not be loaded. Press Refresh to try again.'}
       </div> : !participants.length ? <div className={styles.emptyState}>
         <strong>No employees loaded for {year}</strong>
         <span>Upload an employee CSV to start. Data saved in the old browser app is not copied into the Analytics database automatically.</span>
-      </div> : !visible.length ? <div className={styles.emptyState} role="status">No employee matches that search.</div> :
+      </div> : projectorView ? <ProjectorBalances participants={sortedParticipants} /> : !visible.length ? <div className={styles.emptyState} role="status">No employee matches that search.</div> :
       <div className={styles.tableScroll}>
       <table className={styles.table}>
         <thead>
           <tr><th>Employee</th><th>Hire Date</th><th># of Years</th><th>Banquet Bucks</th><th>Actions</th>
-            <th>Auction Item #{nextItem}</th>
             {BANQUET_GAMES.map(game => <th key={game.key}>{game.label}</th>)}
             <th>Items Won</th></tr>
         </thead>
@@ -161,8 +129,6 @@ export default function BanquetBucksPage() {
             <td><AmountButton label="Adjust Bucks" title={`Add or subtract bucks for ${participant.name}`} allowNegative disabled={saving}
               className={`${styles.smallButton} ${styles.adjustButton}`}
               onSubmit={delta => run({ type: 'adjustBucks', participantId: participant.id, delta })} /></td>
-            <td><button className={`${styles.smallButton} ${styles.awardButton}`}
-              disabled={saving} onClick={() => void awardItem(participant)}>Award Item</button></td>
             {BANQUET_GAMES.map(game => {
               const award = participant.games[game.key];
               return <td key={game.key}>{award
@@ -175,8 +141,7 @@ export default function BanquetBucksPage() {
                   onSubmit={amount => run({ type: 'awardGame', participantId: participant.id, game: game.key, amount })} />}</td>;
             })}
             <td className={styles.items}>{participant.items.length ? participant.items.map(item =>
-              <button key={item.itemNumber} title="Click to return this item" disabled={saving} onClick={() => undoItem(participant, item)}
-                className={styles.itemChip}>#{item.itemNumber} · {item.price}</button>) : <span>-</span>}</td>
+              <span key={item.itemNumber} className={styles.itemChip}>#{item.itemNumber} · {item.price}</span>) : <span>-</span>}</td>
           </tr>)}
         </tbody>
       </table>
@@ -184,7 +149,7 @@ export default function BanquetBucksPage() {
       }
     </section>
 
-    <form onSubmit={addParticipant} className={`${styles.section} ${styles.formSection}`}>
+    {!projectorView && <form onSubmit={addParticipant} className={`${styles.section} ${styles.formSection}`}>
       <h2>Add Participant</h2>
       <div className={styles.formRow}>
       <label className={styles.formField}>Name<input className={styles.formInput} value={newParticipant.name} onChange={event => setNewParticipant({ ...newParticipant, name: event.target.value })} /></label>
@@ -193,7 +158,7 @@ export default function BanquetBucksPage() {
       <label className={styles.formField}>Initial Bucks<input type="number" step={1} min={0} className={styles.formInput} value={newParticipant.bucks} onChange={event => setNewParticipant({ ...newParticipant, bucks: event.target.value })} /></label>
       <button type="submit" className={`${styles.button} ${styles.purple}`} disabled={saving}>Add Participant</button>
       </div>
-    </form>
+    </form>}
     </div>
   </main>;
 }

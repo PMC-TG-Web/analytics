@@ -74,6 +74,9 @@ test('voting-only users can vote but cannot change bucks, items or transfer resu
   assert.deepEqual(voter.calls.writes, [{ year: 2026, action: vote.action, email: 'user@example.com' }]);
   const admin = setup();
   assert.equal((await admin.POST(post(award))).status, 200);
+  const auctioneer = setup({ pages: ['page:/banquet-bucks/auction'] });
+  assert.equal((await auctioneer.GET(get('?year=2025'))).status, 200);
+  assert.equal((await auctioneer.POST(post(award))).status, 200);
 });
 
 test('rule errors keep their message and status while database failures stay generic', async () => {

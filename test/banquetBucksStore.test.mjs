@@ -6,6 +6,25 @@ import assert from 'node:assert/strict';
 const url = process.env.BANQUET_BUCKS_TEST_DATABASE_URL;
 const YEAR = 2099;
 
+test('saved auction state includes sale timestamps for cross-screen winner announcements', async () => {
+  const { loadBanquetState } = await import('../src/lib/banquetBucksStore.ts');
+  const awardedAt = new Date('2026-12-02T18:00:00.000Z');
+  const state = await loadBanquetState({
+    banquetBucksEvent: {
+      findUnique: async () => ({ nextAuctionItem: 3, updatedAt: awardedAt }),
+      findMany: async () => [{ year: 2025 }],
+    },
+    banquetBucksParticipant: {
+      findMany: async () => [{
+        id: 'pat', name: 'Pat', hireDate: null, yearsEmployed: null, bucks: 50,
+        gameAwards: [], votes: [], auctionAwards: [{ itemNumber: 2, price: 250, awardedAt }],
+      }],
+    },
+  }, 2025);
+  assert.deepEqual(state.participants[0].items, [{ itemNumber: 2, price: 250, awardedAt: awardedAt.toISOString() }]);
+  assert.equal(state.participants[0].bucks, 50);
+});
+
 test('Banquet Bucks store keeps balances, items, games and votes consistent in PostgreSQL', { skip: !url && 'set BANQUET_BUCKS_TEST_DATABASE_URL' }, async () => {
   const { PrismaClient } = await import('@prisma/client');
   const { applyBanquetAction, BanquetActionError, loadBanquetState } = await import('../src/lib/banquetBucksStore.ts');

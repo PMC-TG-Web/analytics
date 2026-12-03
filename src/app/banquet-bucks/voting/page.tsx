@@ -35,7 +35,7 @@ export default function BanquetVotingPage() {
     </header>
 
     <div className={styles.toolbar}>
-      <Link href={`/banquet-bucks?year=${year}`} className={`${styles.button} ${styles.blue}`}>← Back to Auction</Link>
+      <Link href={`/banquet-bucks?year=${year}`} className={`${styles.button} ${styles.blue}`}>← Back to Points Table</Link>
       <button className={`${styles.button} ${styles.purple}`} disabled={!totalVotes}
         onClick={() => setShowResults(true)}>✓ Done - Show Results</button>
       <button className={`${styles.button} ${styles.red}`} disabled={saving || !totalVotes}

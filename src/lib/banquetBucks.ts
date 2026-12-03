@@ -30,7 +30,7 @@ export type BanquetParticipant = {
   yearsEmployed: number | null;
   bucks: number;
   games: Partial<Record<BanquetGame, { amount: number; source: 'manual' | 'voting' }>>;
-  items: { itemNumber: number; price: number }[];
+  items: { itemNumber: number; price: number; awardedAt?: string }[];
   votes: Partial<Record<VotingCategory, number>>;
 };
 
@@ -41,6 +41,29 @@ export type BanquetState = {
   participants: BanquetParticipant[];
   updatedAt: string | null;
 };
+
+export type AuctionWinner = {
+  key: string;
+  participantId: string;
+  name: string;
+  bucks: number;
+  itemNumber: number;
+  price: number;
+  awardedAt?: string;
+};
+
+// Compare saved awards, not balances: adjustments, refunds and initial loads are not wins.
+export function newAuctionWinner(previous: BanquetState | null, next: BanquetState): AuctionWinner | null {
+  if (!previous || previous.year !== next.year) return null;
+  const awardKey = (person: BanquetParticipant, item: BanquetParticipant['items'][number]) =>
+    `${person.id}:${item.itemNumber}:${item.awardedAt ?? ''}`;
+  const known = new Set(previous.participants.flatMap(person => person.items.map(item => awardKey(person, item))));
+  const additions = next.participants.flatMap(person => person.items
+    .filter(item => !known.has(awardKey(person, item)))
+    .map(item => ({ key: awardKey(person, item), participantId: person.id, name: person.name, bucks: person.bucks, ...item })));
+  additions.sort((a, b) => (b.awardedAt ?? '').localeCompare(a.awardedAt ?? '') || b.itemNumber - a.itemNumber);
+  return additions[0] ?? null;
+}
 
 export type ParticipantInput = { name: string; hireDate: string | null; yearsEmployed: number | null; bucks: number };
 

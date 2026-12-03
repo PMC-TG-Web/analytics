@@ -8,12 +8,14 @@ import { applyBanquetAction, BanquetActionError, loadBanquetState } from '@/lib/
 
 export const dynamic = 'force-dynamic';
 const AUCTION_PAGE = 'page:/banquet-bucks';
+const AUCTION_ENTRY_PAGE = 'page:/banquet-bucks/auction';
 const VOTING_PAGE = 'page:/banquet-bucks/voting';
 const MAX_BODY = 200_000;
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
 
 async function accessFor(actor: string) {
-  const auction = await hasDatabasePageAccess(prisma, actor, AUCTION_PAGE);
+  const auction = await hasDatabasePageAccess(prisma, actor, AUCTION_PAGE)
+    || await hasDatabasePageAccess(prisma, actor, AUCTION_ENTRY_PAGE);
   return { auction, voting: auction || await hasDatabasePageAccess(prisma, actor, VOTING_PAGE) };
 }
 
@@ -48,6 +50,7 @@ export async function POST(request: NextRequest) {
     return json(await applyBanquetAction(prisma, year, action, actor));
   } catch (error) {
     if (error instanceof BanquetActionError) return json({ error: error.message }, error.status);
+    console.error('Banquet Bucks save failed:', error);
     return json({ error: 'Unable to save the change. Refresh and try again.' }, 503);
   }
 }

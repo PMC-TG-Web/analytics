@@ -120,29 +120,20 @@ export async function GET(request: NextRequest) {
               AND ($2::text IS NULL OR p."procoreProjectId" = $2)
               AND p."procoreDeletedAt" IS NULL
               AND COALESCE(p."lineItemHolderTitle", '') NOT ILIKE '%Billing File%'
+          ), current_lines AS (
+            SELECT DISTINCT v.project_id, v.line_item_id
+            FROM analytics_current_po_lines_v v
+            WHERE v.company_id = $1 AND ($2::text IS NULL OR v.project_id = $2)
+              AND ${ACTIVE_PRODUCTIVITY_PO_SQL}
           )
           SELECT
             COUNT(*)::bigint AS productivity_count,
-            COUNT(*) FILTER (
-              WHERE EXISTS (
-                SELECT 1
-                FROM "PurchaseOrderLineItemContractDetail" li
-                WHERE li."procoreCompanyId" = $1
-                  AND li."procoreProjectId" = productivity.project_id
-                  AND li."procoreId" = productivity.canonical_line_item_id
-              )
-            )::bigint AS matched_count,
-            COUNT(*) FILTER (
-              WHERE NOT EXISTS (
-                SELECT 1
-                FROM "PurchaseOrderLineItemContractDetail" li
-                WHERE li."procoreCompanyId" = $1
-                  AND li."procoreProjectId" = productivity.project_id
-                  AND li."procoreId" = productivity.canonical_line_item_id
-              )
-            )::bigint AS unmatched_count,
+            COUNT(l.line_item_id)::bigint AS matched_count,
+            COUNT(*) FILTER (WHERE l.line_item_id IS NULL)::bigint AS unmatched_count,
             COUNT(DISTINCT source_line_item_id)::bigint AS source_line_count
           FROM productivity
+          LEFT JOIN current_lines l ON l.project_id = productivity.project_id
+            AND l.line_item_id = productivity.canonical_line_item_id
         `,
         companyId,
         projectId
@@ -310,6 +301,7 @@ export async function GET(request: NextRequest) {
       costCode,
       costType: toText(row.cost_type),
       wbsCode: toText(row.wbs_code),
+      sourceUom,
       uom: normalizeProductivityCompletionUom({ description, costCode, uom: sourceUom }),
       expectedQuantity: toNumber(row.expected_quantity),
       usedQuantity: toNumber(row.used_quantity),

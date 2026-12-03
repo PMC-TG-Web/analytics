@@ -36,16 +36,6 @@ function firstText(...values: unknown[]) {
   return "";
 }
 
-function unwrapArray(response: unknown): unknown[] {
-  if (Array.isArray(response)) return response;
-  if (response && typeof response === "object") {
-    const r = response as Record<string, unknown>;
-    if (Array.isArray(r.data)) return r.data;
-    if (Array.isArray(r.results)) return r.results;
-  }
-  return [];
-}
-
 function parseCsvIds(value: unknown): string[] {
   return String(value || "")
     .split(",")
@@ -122,19 +112,6 @@ function isIgnorableProbeError(err: unknown): boolean {
   return false;
 }
 
-function pageSignature(records: Array<Record<string, unknown>>): string {
-  if (!records.length) return "empty";
-  const first = asObject(records[0]);
-  const last = asObject(records[records.length - 1]);
-  return [
-    records.length,
-    String(first.id ?? ""),
-    String(first.updated_at ?? ""),
-    String(last.id ?? ""),
-    String(last.updated_at ?? ""),
-  ].join("|");
-}
-
 async function fetchAllProjects(accessToken: string, companyId: string, maxProjects?: number) {
   const projects: ProcoreProject[] = [];
   let page = 1;
@@ -205,7 +182,8 @@ async function fetchLineItemContractDetailsForContract(
   companyId: string,
   projectId: string,
   purchaseOrderContractId: string,
-  perPage: number
+  perPage: number,
+  requireEmptyPage: boolean,
 ): Promise<{ records: ProcoreLineItemContractDetail[]; notEnabled: boolean }> {
   const encProjectId = encodeURIComponent(projectId);
   const encContractId = encodeURIComponent(purchaseOrderContractId);
@@ -223,61 +201,24 @@ async function fetchLineItemContractDetailsForContract(
     ];
   }
 
-  async function fetchPageWithFallback(page: number, preferredEndpoint?: string) {
-    const candidates = candidateEndpoints(page);
-    if (preferredEndpoint && candidates.includes(preferredEndpoint)) {
-      candidates.splice(candidates.indexOf(preferredEndpoint), 1);
-      candidates.unshift(preferredEndpoint);
+  const firstPageEndpoints = candidateEndpoints(1);
+  for (const [index, endpoint] of firstPageEndpoints.entries()) {
+    let firstPage: unknown;
+    try {
+      firstPage = await makeRequestWithRateLimitRetry(endpoint, accessToken, companyId, [400, 404, 500]);
+    } catch (error) {
+      if (isNotFoundError(error) || isIgnorableProbeError(error)) continue;
+      throw error;
     }
-
-    for (const endpoint of candidates) {
-      try {
-        const response = await makeRequestWithRateLimitRetry(endpoint, accessToken, companyId, [400, 404, 500]);
-        return {
-          records: unwrapArray(response) as ProcoreLineItemContractDetail[],
-          notEnabled: false,
-          usedEndpoint: endpoint,
-        };
-      } catch (err) {
-        if (isNotFoundError(err) || isIgnorableProbeError(err)) continue;
-        throw err;
-      }
-    }
-
-    return { records: [] as ProcoreLineItemContractDetail[], notEnabled: true, usedEndpoint: preferredEndpoint };
+    // Discover a compatible resource on page one only. A failed later page
+    // must never publish a mixture of endpoints or an incomplete line list.
+    const records = await fetchCompletePurchaseOrderSnapshot(
+      async page => page === 1 ? firstPage : makeRequestWithRateLimitRetry(candidateEndpoints(page)[index], accessToken, companyId),
+      perPage, 101, requireEmptyPage,
+    );
+    return { records, notEnabled: false };
   }
-
-  const records: ProcoreLineItemContractDetail[] = [];
-  let page = 1;
-  let preferredEndpoint: string | undefined;
-  let previousSignature = "";
-
-  while (true) {
-    const pageResult = await fetchPageWithFallback(page, preferredEndpoint);
-    if (pageResult.notEnabled) {
-      if (page === 1) return { records: [], notEnabled: true };
-      break;
-    }
-    preferredEndpoint = pageResult.usedEndpoint;
-
-    const pageRecords = pageResult.records;
-    const signature = pageSignature(pageRecords as Array<Record<string, unknown>>);
-    if (signature && signature === previousSignature) {
-      console.warn(
-        `[PO Sync] Repeated line-item page detected for contract ${purchaseOrderContractId} in project ${projectId} at page ${page}; stopping pagination.`
-      );
-      break;
-    }
-    previousSignature = signature;
-
-    if (!pageRecords.length) break;
-    records.push(...pageRecords);
-    if (pageRecords.length < perPage) break;
-    page += 1;
-    if (page > 100) break;
-  }
-
-  return { records, notEnabled: false };
+  return { records: [], notEnabled: true };
 }
 
 async function mapWithConcurrency<T, R>(items: T[], limit: number, worker: (item: T, index: number) => Promise<R>) {
@@ -330,6 +271,9 @@ async function runSync(request: Request) {
     const persist = body.persist === undefined ? true : Boolean(body.persist);
     const persistUnpackedFields =
       body.persistUnpackedFields === undefined ? true : Boolean(body.persistUnpackedFields);
+
+    const publishLineSnapshots = persist && hasValidProcoreSyncSecret(request)
+      && currentProcoreConnection() === "analytics-sync" && companyId === procoreConfig.companyId;
 
     const explicitProjectIds = Array.isArray(body.projectIds)
       ? body.projectIds.map((value) => String(value || "").trim()).filter(Boolean)
@@ -405,7 +349,9 @@ async function runSync(request: Request) {
       const projectName = firstText(asObject(project).name, asObject(project).project_name, `Procore Project ${projectId}`);
 
       try {
-        const snapshotStartedAt = new Date();
+        const snapshotStartedAt = publishLineSnapshots
+          ? (await prisma.$queryRaw<Array<{ started_at: Date }>>`SELECT clock_timestamp() AS started_at`)[0].started_at
+          : new Date();
         const { records: contracts, notEnabled } = await fetchPurchaseOrderContractsForProject(
           accessToken,
           companyId,
@@ -429,7 +375,7 @@ async function runSync(request: Request) {
         }
 
         if (!contracts.length) {
-          if (persist) summary.retiredPurchaseOrderContracts += await retireMissingPurchaseOrders(prisma, {
+          if (publishLineSnapshots) summary.retiredPurchaseOrderContracts += await retireMissingPurchaseOrders(prisma, {
             companyId, projectId, contracts, startedAt: snapshotStartedAt,
           });
           summary.projectsWithoutPurchaseOrderContracts += 1;
@@ -466,10 +412,12 @@ async function runSync(request: Request) {
             companyId,
             projectId,
             contractId,
-            perPage
+            perPage,
+            publishLineSnapshots,
           );
           if (contractDetailsNotEnabled) {
             detailsNotEnabled = true;
+            if (publishLineSnapshots) summary.errors.push(`Could not read lines for purchase order ${contractId} in project ${projectId}.`);
             continue;
           }
 
@@ -481,6 +429,7 @@ async function runSync(request: Request) {
               projectNumber: projectNumber || undefined,
               createProjectIfMissing: true,
               persistUnpackedFields,
+              snapshotStartedAt: publishLineSnapshots ? snapshotStartedAt : undefined,
             });
             savedCount += persisted.saved;
             if (persisted.skipped > 0) persistenceComplete = false;
@@ -496,7 +445,7 @@ async function runSync(request: Request) {
           summary.totalLineItemContractDetailsFetched += details.length;
         }
 
-        if (persist && !detailsNotEnabled && persistenceComplete) {
+        if (publishLineSnapshots && !detailsNotEnabled && persistenceComplete) {
           summary.retiredPurchaseOrderContracts += await retireMissingPurchaseOrders(prisma, {
             companyId, projectId, contracts, startedAt: snapshotStartedAt,
           });

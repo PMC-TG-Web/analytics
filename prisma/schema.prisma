@@ -828,6 +828,17 @@ model PurchaseOrderContract {
   @@index([vendorId], map: "idx_poc_vendor_id")
 }
 
+model ProcorePurchaseOrderLineSnapshot {
+  companyId  String   @map("company_id")
+  projectId  String   @map("project_id")
+  contractId String   @map("contract_id")
+  startedAt  DateTime @map("started_at") @db.Timestamptz(6)
+  lines      Json
+
+  @@id([companyId, projectId, contractId])
+  @@map("procore_po_line_snapshots")
+}
+
 model PurchaseOrderLineItemContractDetail {
   id                                                       String                                                     @id @default(cuid())
   jobKey                                                   String?

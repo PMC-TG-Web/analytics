@@ -23,8 +23,8 @@ const compiled = ts.transpileModule(readFileSync('src/app/api/procore/sync/purch
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function setup({ roster = [{ id: 'current-po' }], detailError, skipped = 0, persist = true } = {}) {
-  const retired = [], saved = [];
+function setup({ roster = [{ id: 'current-po' }], detailError, detailPage, skipped = 0, persist = true, connection = 'analytics-sync' } = {}) {
+  const retired = [], saved = [], endpoints = [];
   let refreshes = 0;
   const mocks = {
     '@/lib/procoreSyncStream': { streamSyncResponse: run => run() },
@@ -37,14 +37,18 @@ function setup({ roster = [{ id: 'current-po' }], detailError, skipped = 0, pers
           if (roster instanceof Error) throw roster;
           return roster;
         }
+        endpoints.push(endpoint);
         if (detailError) throw detailError;
-        return [{ id: 'current-line' }];
+        const page = Number(new URL(endpoint, 'https://fixture.test').searchParams.get('page'));
+        if (detailPage) return detailPage(page, endpoint);
+        return page === 1 ? [{ id: 'current-line' }] : [];
       },
     },
     'next/server': { NextResponse: { json: (body, init) => Response.json(body, init) } },
     'next/headers': { cookies: () => { throw new Error('Worker must not read cookies'); } },
-    '@/lib/procoreConnection': { currentProcoreConnection: () => 'analytics-sync' },
-    '@/lib/prisma': { prisma: { purchaseOrderContract: { updateMany: async options => { retired.push(options); return { count: 5 }; } } } },
+    '@/lib/procoreConnection': { currentProcoreConnection: () => connection },
+    '@/lib/prisma': { prisma: { $queryRaw: async () => [{ started_at: new Date() }],
+      purchaseOrderContract: { updateMany: async options => { retired.push(options); return { count: 5 }; } } } },
     '@/lib/procorePurchaseOrderLineItemDetails': { persistPurchaseOrderLineItemDetails: async (...args) => {
       saved.push(args); return { saved: 1, skipped, projectCreated: false };
     } },
@@ -55,7 +59,7 @@ function setup({ roster = [{ id: 'current-po' }], detailError, skipped = 0, pers
   const module = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(id => { assert.ok(id in mocks, id); return mocks[id]; }, module, module.exports);
   return {
-    retired, saved, refreshes: () => refreshes,
+    retired, saved, endpoints, refreshes: () => refreshes,
     run: async () => {
       const response = await module.exports.POST(new Request('http://localhost/api/procore/sync/purchase-order-line-item-details', {
         method: 'POST', body: JSON.stringify({ companyId: 'company', projectIds: ['project'], persist, persistUnpackedFields: false }),
@@ -87,6 +91,38 @@ test('a successful empty roster retires removed POs and refreshes summaries', as
   assert.deepEqual(route.retired[0].where.procoreId.notIn, []);
   assert.equal(route.saved.length, 0);
   assert.equal(route.refreshes(), 1);
+});
+
+test('the service publishes line snapshots only after the pinned detail resource returns an empty page', async () => {
+  const route = setup({ detailPage: page => page < 3 ? { data: [{ id: 'line-' + page }] } : [] });
+  await route.run();
+  assert.equal(route.saved[0][1].length, 2);
+  assert.ok(route.saved[0][2].snapshotStartedAt instanceof Date);
+  assert.equal(route.endpoints.length, 3);
+  const empty = setup({ detailPage: () => [] });
+  await empty.run();
+  assert.deepEqual(empty.saved[0][1], []);
+  assert.ok(empty.saved[0][2].snapshotStartedAt instanceof Date);
+  for (const connection of ['shared', 'billing-sync']) {
+    const other = setup({ connection });
+    await other.run();
+    assert.equal(other.saved[0][2].snapshotStartedAt, undefined);
+    assert.deepEqual(other.retired, []);
+  }
+});
+
+test('partial, malformed and duplicate detail pages cannot publish or retire lines', async () => {
+  for (const detailPage of [
+    () => ({ unexpected: [] }), () => [{ id: {} }], () => [{ id: 'repeated' }],
+    page => { if (page === 1) return [{ id: 'a' }]; throw Object.assign(new Error('unavailable'), { status: 404 }); },
+  ]) {
+    const route = setup({ detailPage });
+    const result = await route.run();
+    assert.ok(result.errors.length);
+    assert.deepEqual(route.saved, []);
+    assert.deepEqual(route.retired, []);
+    assert.ok(route.endpoints.length <= 2);
+  }
 });
 
 test('preview, unavailable endpoints, malformed rosters, failed details and skipped saves never retire POs', async () => {

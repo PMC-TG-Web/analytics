@@ -88,6 +88,34 @@ test('exact catalog item assignments supply codes and types without replacing es
   assert.throws(() => logic.enrichPrimaryEstimateBudgetCodes([original], [{ id: 100 }, { id: 100 }]), /conflicting/);
 });
 
+test('the edited PO description is independent of the exact catalog or project budget name used for coding', () => {
+  const budget = { id: '41', flat_code: '03-300-40-60.M', flat_name: 'Concrete Interior Sealers.Materials', status: 'active' };
+  const source = line({ name: 'Premium sealer', cost_code: null, cost_code_type: null, description: 'Edited detail',
+    cost_item: { name: 'Concrete Interior Sealers', description: 'Sealer', unit: 'EA', unit_cost: 3.33333 } });
+  const parse = (input, records) => logic.parsePrimaryCommitmentEstimate([input], [group], records).groups[0].lineItems[0];
+  for (const record of [budget, { id: '555', wbs_code: { id: '41', flat_code: budget.flat_code, description: budget.flat_name } }]) {
+    const parsed = parse(source, [record]);
+    assert.equal(parsed.description, 'Premium sealer');
+    assert.equal(parsed.costCode, '03-300-40-60');
+    assert.equal(parsed.sourceWbsCodeId, '41');
+    assert.equal(maker.commitmentMakerLineCreatePayload({ ...parsed, wbsCodeId: parsed.sourceWbsCodeId }).description, 'Premium sealer');
+    assert.equal(parse({ ...source, name: ' ' }, [record]).description, 'Edited detail');
+  }
+  const coded = { ...source, cost_code: '03-100-10-20' };
+  assert.equal(parse(coded, [budget]).costCode, coded.cost_code);
+  const bare = line({ name: ' ', cost_code: null, budget_code: budget.flat_code, cost_item: { unit: 'EA' } });
+  assert.equal(parse(bare, [budget]).description, 'Concrete Interior Sealers');
+  for (const records of [[budget, { ...budget, id: '42' }], [{ ...budget, status: 'inactive' }],
+    [{ id: '41', cost_code_string: budget.flat_code, cost_code: { name: source.cost_item.name } }]]) {
+    assert.equal(parse(source, records).costCode, '');
+  }
+  assert.equal(parse({ ...source, cost_code_type: 'LS' }, [budget]).costCode, '');
+  assert.equal(parse({ ...source, cost_item: { ...source.cost_item, name: 'Interior Seal' } }, [budget]).costCode, '');
+  const editedLabor = line({ name: '1. Labor', cost_code: '03-300-20-10', cost_item: { name: 'Slab crew', unit: 'HOURS' } });
+  const labor = parse(editedLabor, []);
+  assert.equal(maker.consolidateCommitmentMakerLineItems([labor])[0].description, '1. Labor');
+});
+
 test('estimate-specific codes and cost types take priority over catalog defaults', () => {
   const catalog = [{ id: 100, cost_code: '03-300-00-20', cost_type_code: 'CON' }];
   for (const coding of [{ cost_code: '03-200-10-20' }, { budget_code: { flat_code: '03-200-10-20.L' } }, { wbs_code: '03-200-10-20.L' }]) {
@@ -145,8 +173,8 @@ test('detached coding never guesses across catalogs, conflicting assemblies, or 
   assert.equal(logic.enrichPrimaryEstimateBudgetCodes([ambiguous], [], catalogs)[0], ambiguous);
   const conflicting = [ambiguous, detached('Footing Labor', { id: '2' }), detached('Wall Labor', { id: '3' })];
   assert.equal(logic.enrichPrimaryEstimateBudgetCodes(conflicting, [], catalogs)[0], ambiguous);
-  for (const override of [{ catalog_id: '21' }, { id: '123' }, { description: 'Different item' },
-    { manufacturer: 'Different manufacturer' }, { name: '#5 Rebar' }, { description: '' }]) {
+  for (const override of [{ catalog_id: '21' }, { id: '123' },
+    { manufacturer: 'Different manufacturer' }, { name: '#5 Rebar' }]) {
     const original = detached('#4 Rebar');
     original.cost_item = { ...original.cost_item, ...override };
     assert.equal(logic.enrichPrimaryEstimateBudgetCodes([original], [], new Map([['20', [roots[0]]]]))[0], original);
@@ -170,7 +198,7 @@ test('repeated assembly components may resolve only when all matching codes and 
   }
 });
 
-test('a copied component with a blank description needs one independently identified assembly and one matching child', () => {
+test('a copied component with a missing or edited description can use an unambiguous named catalog assignment', () => {
   const sealer = component('Curing compound', '03-300-40-60');
   const slab = assembly('slab', sealer, component('Slab labor', '03-300-20-10'));
   const wall = assembly('wall', { ...sealer, cost_code: '03-300-10-60' }, component('Wall labor', '03-300-10-10'));
@@ -193,10 +221,15 @@ test('a copied component with a blank description needs one independently identi
     [{ ...slabLabor, cost_item: { ...slabLabor.cost_item, description: null } }]]) {
     assert.equal(resolve(edited, siblings), edited);
   }
-  assert.equal(resolve(edited, [slabLabor], [slab, { ...slab, id: 'another' }]), edited);
-  assert.equal(resolve(edited, [slabLabor], [assembly('slab', ...slab.sub_items, { ...sealer, description: null })]), edited);
+  for (const description of [null, 'Sealer']) {
+    const row = { ...edited, cost_item: { ...edited.cost_item, description } };
+    assert.equal(logic.primaryEstimateCostAssignment(resolve(row, [], [slab, { ...slab, id: 'another' }])).code, '03-300-40-60');
+    assert.equal(resolve(row, []), row);
+    assert.equal(resolve(row, [slabLabor]).cost_item.description, description);
+  }
+  assert.equal(resolve(edited, [slabLabor], [assembly('slab', ...slab.sub_items, { ...sealer, cost_type_code: 'E' })]), edited);
   assert.equal(resolve(edited, [slabLabor], [assembly('slab', slab.sub_items[1], { ...sealer, cost_code: null })]), edited);
-  for (const changes of [{ description: 'Different' }, { catalog_id: '21' }, { manufacturer: 'Other' },
+  for (const changes of [{ catalog_id: '21' }, { manufacturer: 'Other' },
     { catalog_number: '42' }, { name: 'Premium sealer' }, { type: 'EQUIPMENT' }]) {
     const row = { ...edited, cost_item: { ...edited.cost_item, ...changes } };
     assert.equal(resolve(row, [slabLabor]), row);
@@ -233,7 +266,7 @@ test('custom and subcontractor categories are equivalent without losing LS codin
     assert.equal(logic.enrichPrimaryEstimateBudgetCodes(lines, [], catalogs)[0], original);
   }
   for (const changes of [{ type: 'LABOR' }, { type: 'EQUIPMENT' }, { catalog_id: '21' },
-    { description: 'Different' }, { manufacturer: 'Different' }, { catalog_number: 'Different' }, { name: 'Different' }]) {
+    { manufacturer: 'Different' }, { catalog_number: 'Different' }, { name: 'Different' }]) {
     const changed = { ...original, cost_item: { ...original.cost_item, ...changes } };
     assert.equal(logic.enrichPrimaryEstimateBudgetCodes([changed, sibling], [], catalogs)[0], changed);
   }
@@ -294,7 +327,7 @@ function sourceFixture({ cached = null, prepared = null, failPath = '', malforme
 }
 
 test('warm preview skips live reads; create rereads the primary and all detail', async () => {
-  const snapshot = { bidBoardProjectId: '123', proposal: primary, lines: [line()], groups: [group], fetchedAt: new Date().toISOString(), budgetCodesVersion: 4 };
+  const snapshot = { bidBoardProjectId: '123', proposal: primary, lines: [line()], groups: [group], fetchedAt: new Date().toISOString(), budgetCodesVersion: 5 };
   const fixture = sourceFixture({ cached: { snapshot, fetched_at: new Date() } });
   const options = { companyId: 'co', projectId: 'project', forceLive: false, getToken: async () => 'test' };
   assert.deepEqual(await fixture.source.readPrimaryCommitmentEstimate(options), snapshot);
@@ -305,7 +338,7 @@ test('warm preview skips live reads; create rereads the primary and all detail',
 });
 
 test('prepared source rechecks the live primary before planning and rejects a changed selection', async () => {
-  const prepared = { bidBoardProjectId: '123', proposal: primary, lines: [line()], groups: [group], budgetCodesVersion: 4 };
+  const prepared = { bidBoardProjectId: '123', proposal: primary, lines: [line()], groups: [group], budgetCodesVersion: 5 };
   const options = { companyId: 'co', projectId: 'project', mode: 'create', forceLive: true, preparationId: 'prepared', getToken: async () => 'test' };
   const fixture = sourceFixture({ prepared });
   assert.deepEqual(await fixture.source.readPrimaryCommitmentEstimate(options), prepared);
@@ -313,7 +346,7 @@ test('prepared source rechecks the live primary before planning and rejects a ch
   assert.match(fixture.calls[0], /\/proposals\?/);
   const changed = sourceFixture({ prepared: { ...prepared, proposal: { ...primary, id: 'other' } } });
   await assert.rejects(changed.source.readPrimaryCommitmentEstimate(options), /changed while it was loading/);
-  const old = sourceFixture({ prepared: { ...prepared, budgetCodesVersion: 3 } });
+  const old = sourceFixture({ prepared: { ...prepared, budgetCodesVersion: 4 } });
   await assert.rejects(old.source.readPrimaryCommitmentEstimate(options), /Refresh and preview again/);
   assert.equal(old.writes.length, 0);
 });
@@ -323,7 +356,7 @@ test('catalog reads use exact company/item IDs despite moved catalogs; old snaps
   const fixture = sourceFixture({ lines, cached: { snapshot: { bidBoardProjectId: '123', lines }, fetched_at: new Date() },
     catalogDetail: id => ({ id, catalog_id: '30', cost_code: '03-300-00-20', cost_type_code: 'CON' }) });
   const result = await fixture.source.readPrimaryCommitmentEstimate({ companyId: 'co', projectId: 'project', forceLive: false, getToken: async () => 'test' });
-  assert.equal(result.budgetCodesVersion, 4);
+  assert.equal(result.budgetCodesVersion, 5);
   assert.equal(result.lines.length, 3);
   assert.ok(result.lines.every(line => logic.primaryEstimateCostAssignment(line).code === '03-300-00-20'));
   assert.deepEqual(fixture.calls.filter(path => path.includes('/catalogs/')), [
@@ -334,12 +367,12 @@ test('catalog reads use exact company/item IDs despite moved catalogs; old snaps
 
 test('detached children read their full assembly catalog once; previous coding snapshots cannot skip it', async () => {
   const lines = [detached('Forms'), detached('Forms', { id: '2', cost_item: { ...detached('Forms').cost_item, id: 0 } })];
-  const fixture = sourceFixture({ lines, cached: { snapshot: { bidBoardProjectId: '123', budgetCodesVersion: 3 }, fetched_at: new Date() },
+  const fixture = sourceFixture({ lines, cached: { snapshot: { bidBoardProjectId: '123', budgetCodesVersion: 4 }, fetched_at: new Date() },
     assemblyPages: path => new URL(path, 'https://example.test').searchParams.get('page') === '1'
       ? { data: Array.from({ length: 100 }, (_, i) => assembly(String(i + 1), component('Forms', '03-100-10-20'))) }
       : { data: [assembly('101', component('Forms', '03-100-10-20'))] } });
   const result = await fixture.source.readPrimaryCommitmentEstimate({ companyId: 'co', projectId: 'project', forceLive: false, getToken: async () => 'test' });
-  assert.equal(result.budgetCodesVersion, 4);
+  assert.equal(result.budgetCodesVersion, 5);
   assert.ok(result.lines.every(l => logic.primaryEstimateCostAssignment(l).code === '03-100-10-20'));
   assert.deepEqual(fixture.calls.filter(path => path.includes('/catalogs/')), [
     '/rest/v2.0/companies/co/estimating/catalogs/20/items?page=1&per_page=100',

@@ -9,7 +9,7 @@ import { acquireProcoreRequestPermit, completeProcoreRequestPermit } from "@/lib
 import { readCommitmentMakerWbs } from "@/lib/procoreWbsCache";
 import { primaryCommitmentEstimateSummary, readPrimaryCommitmentEstimate } from "@/lib/procoreCommitmentMakerEstimateSource";
 import { EstimateReadPending } from "@/lib/procoreCommitmentEstimateRead";
-import { applyPrimaryEstimateCombinations, parsePrimaryCommitmentEstimate, PrimaryEstimateError } from "@/lib/procore/commitmentMakerEstimate";
+import { applyPrimaryEstimateCombinations, parsePrimaryCommitmentEstimate, primaryEstimateLineDescription, PrimaryEstimateError } from "@/lib/procore/commitmentMakerEstimate";
 import { claimPrimaryEstimateImport, primaryEstimateImportBlock, readPrimaryEstimateImport, savePrimaryEstimateImport, resetPrimaryEstimateGrouping, verifyDeletedEstimateTargets, releaseDeletedEstimateImport } from "@/lib/procoreCommitmentMakerEstimateImport";
 import * as XLSX from "xlsx";
 
@@ -1151,7 +1151,7 @@ async function buildPlan(params: {
     const plannedLines: PlannedLine[] = [];
     for (const line of group.lineItems) {
       if (!line.costCode) {
-        validationErrors.push(`Group "${group.name}": "${line.description}" has no usable budget code in the estimate or its linked Cost Catalog item. Check its assignment in Procore, then refresh the estimate.`);
+        validationErrors.push(`Group "${group.name}": "${line.description}" has no usable budget code. Check its estimate assignment and the matching project budget code in Procore, then refresh the estimate.`);
         plannedLines.push({ ...line, wbsCodeId: null, wbsFlatCode: null });
         continue;
       }
@@ -1619,7 +1619,19 @@ async function handleRequest(request: NextRequest) {
     companyId, projectId, forceLive: mode === "create" || body.refreshEstimate === true, getToken: getEstimateToken,
     mode, preparationId: readText(body.estimatePreparationId),
   }) : null;
-  const primaryParsed = primarySnapshot ? parsePrimaryCommitmentEstimate(primarySnapshot.lines, primarySnapshot.groups) : null;
+  let loadedWbsLive = false;
+  const loadLiveWbs = async () => {
+    loadedWbsLive = true;
+    return fetchProjectWbsRecords(await getEstimateToken(), companyId, projectId);
+  };
+  let workbookWbsRecords: UnknownRecord[] | undefined;
+  let primaryParsed = primarySnapshot?.lines.every(primaryEstimateLineDescription)
+    ? parsePrimaryCommitmentEstimate(primarySnapshot.lines, primarySnapshot.groups) : null;
+  if (primarySnapshot && (!primaryParsed || primaryParsed.groups.some(group => group.lineItems.some(line => !line.costCode)))) {
+    // Resolve missing codes or labels before grouping and fingerprinting the reviewed lines.
+    workbookWbsRecords = await readCommitmentMakerWbs({ companyId, projectId, forceLive: true, load: loadLiveWbs });
+    primaryParsed = parsePrimaryCommitmentEstimate(primarySnapshot.lines, primarySnapshot.groups, workbookWbsRecords);
+  }
   let verifiedEstimateCommitments: UnknownRecord[] | null = null;
   let estimateImportState = usePrimaryEstimate ? await readPrimaryEstimateImport({ companyId, projectId }) : null;
   if (estimateImportState && ["completed", "deleted"].includes(estimateImportState.status)) {
@@ -1680,15 +1692,7 @@ async function handleRequest(request: NextRequest) {
         estimateUpdatedAt: primarySnapshot?.proposal.updated_at } : {}),
     }))
     .digest("hex");
-  let loadedWbsLive = false;
-  const loadLiveWbs = async () => {
-    loadedWbsLive = true;
-    if (!accessToken) {
-      ({ accessToken, tokenSource } = await getCommitmentMakerProcoreToken(cookieToken));
-    }
-    return fetchProjectWbsRecords(accessToken, companyId, projectId);
-  };
-  let workbookWbsRecords = sourceChangeOrder ? undefined : await readCommitmentMakerWbs({
+  workbookWbsRecords ??= sourceChangeOrder ? undefined : await readCommitmentMakerWbs({
     companyId, projectId, forceLive: mode === "create", load: loadLiveWbs,
   });
   if (mode === "preview" && workbookWbsRecords && !loadedWbsLive) {

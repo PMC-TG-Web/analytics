@@ -157,17 +157,23 @@ export function commitmentMakerChangeOrderClaimBlockReason(
 function assertClaimAvailable(application: NonNullable<ApplicationRecord>, params: ClaimParams, now: Date): void {
   const blockReason = commitmentMakerChangeOrderClaimBlockReason(application, params, now);
   if (blockReason) throw new CommitmentMakerChangeOrderClaimError(blockReason);
+  if (application.status !== "removed" && application.requestFingerprint !== params.requestFingerprint) {
+    throw new CommitmentMakerChangeOrderClaimError("The change-order lines changed since the previous attempt. Review the lines already on the PO before retrying.");
+  }
 }
 
 export async function inspectCommitmentMakerChangeOrderClaim(params: Pick<ClaimParams,
   "companyId" | "projectId" | "aliases" | "targetKind" | "requestedTargetCommitmentId"
->): Promise<string | null> {
+>) {
   const application = await findApplicationForAliases(prisma, params);
   if (!application) {
     const historical = await findHistoricalApplication(prisma, params);
-    return historical ? historicalBlockReason(historical, params) : null;
+    return { blockReason: historical ? historicalBlockReason(historical, params) : null, resumeFingerprint: null };
   }
-  return commitmentMakerChangeOrderClaimBlockReason(application, params);
+  return {
+    blockReason: commitmentMakerChangeOrderClaimBlockReason(application, params),
+    resumeFingerprint: ["failed", "claimed", "uncertain"].includes(application.status) ? application.requestFingerprint : null,
+  };
 }
 
 export async function claimCommitmentMakerChangeOrder(params: ClaimParams) {
@@ -183,6 +189,7 @@ export async function claimCommitmentMakerChangeOrder(params: ClaimParams) {
       const renewed = await transaction.commitmentMakerChangeOrderApplication.updateMany({
         where: {
           id: existing.id,
+          requestFingerprint: existing.requestFingerprint,
           status: { not: "completed" },
           OR: [
             { status: "failed" },
@@ -359,6 +366,7 @@ export async function getCommitmentMakerChangeOrderRemovalTarget(params: Pick<Cl
   applicationId: string;
   targetCommitmentId: string;
   status: "completed" | "removing";
+  requestFingerprint: string;
   lastError: string | null;
 } | null> {
   const application = await findApplicationForAliases(prisma, params);
@@ -371,6 +379,7 @@ export async function getCommitmentMakerChangeOrderRemovalTarget(params: Pick<Cl
     applicationId: application.id,
     targetCommitmentId: application.targetCommitmentId,
     status: application.status as "completed" | "removing",
+    requestFingerprint: application.requestFingerprint,
     lastError: application.lastError,
   };
 }

@@ -15,6 +15,7 @@ type PersistParams = {
   projectNumber?: string;
   createProjectIfMissing?: boolean;
   persistUnpackedFields?: boolean;
+  snapshotStartedAt?: Date;
 };
 
 let detailUnpackedTableReady: Promise<void> | null = null;
@@ -153,6 +154,31 @@ async function persistDetailUnpackedFields(detailId: string, record: ProcoreLine
 }
 
 
+export function publishPurchaseOrderLineSnapshot(
+  db: Pick<Prisma.TransactionClient, "$executeRawUnsafe">,
+  companyId: string, projectId: string, contractId: string, startedAt: Date,
+  details: ProcoreLineItemContractDetail[],
+) {
+  // Publish the source values and their membership together. An overlapping
+  // or partial detail upsert cannot change what a completed snapshot shows.
+  const lines = details.map(record => {
+    const line = extractDetailColumns(record, companyId, projectId, contractId);
+    return {
+      line_item_id: line.procoreId, position: line.position, description: line.description,
+      quantity: line.quantity, uom: line.uom, cost_code: line.costCode,
+      cost_type: line.costType, wbs_code: line.wbsCode,
+    };
+  });
+  return db.$executeRawUnsafe(
+    `INSERT INTO procore_po_line_snapshots (company_id, project_id, contract_id, started_at, lines)
+     VALUES ($1, $2, $3, $4, $5::jsonb)
+     ON CONFLICT (company_id, project_id, contract_id) DO UPDATE
+     SET started_at = EXCLUDED.started_at, lines = EXCLUDED.lines
+     WHERE procore_po_line_snapshots.started_at < EXCLUDED.started_at`,
+    companyId, projectId, contractId, startedAt, JSON.stringify(lines),
+  );
+}
+
 export async function persistPurchaseOrderLineItemDetails(
   contract: ProcorePurchaseOrderContract,
   details: ProcoreLineItemContractDetail[],
@@ -173,7 +199,7 @@ export async function persistPurchaseOrderLineItemDetails(
   const contractUid = `poc_${rawContractId}_${projectId}`;
   const contractCols = extractContractColumns(contract, companyId, projectId);
   const existingContract = await prisma.purchaseOrderContract.findFirst({
-    where: { procoreId: rawContractId, procoreProjectId: projectId },
+    where: { procoreId: rawContractId, procoreCompanyId: companyId, procoreProjectId: projectId },
     select: { id: true, projectId: true, jobKey: true },
   });
   const contractProjectLink = selectProcoreSourceProjectLink(existingContract, linkedProjectResult.project, "id");
@@ -216,7 +242,7 @@ export async function persistPurchaseOrderLineItemDetails(
       const uid = `pold_${rawId}_${projectId}`;
       const cols = extractDetailColumns(record, companyId, projectId, rawContractId);
       const existing = await prisma.purchaseOrderLineItemContractDetail.findFirst({
-        where: { procoreId: rawId, procoreProjectId: projectId },
+        where: { procoreId: rawId, procoreCompanyId: companyId, procoreProjectId: projectId },
         select: { id: true, projectId: true, jobKey: true },
       });
       const projectLink = selectProcoreSourceProjectLink(existing, linkedProjectResult.project, "id");
@@ -252,6 +278,11 @@ export async function persistPurchaseOrderLineItemDetails(
   }
 
   await Promise.all(Array.from({ length: workerCount }, () => persistNextDetail()));
+
+  if (params.snapshotStartedAt && companyId) {
+    if (skipped) throw new Error(`Incomplete purchase-order line save for ${rawContractId}.`);
+    await publishPurchaseOrderLineSnapshot(prisma, companyId, projectId, rawContractId, params.snapshotStartedAt, details);
+  }
 
   reportProcoreSourceProjectLinkConflicts("purchase-order-details", params, projectLinkConflicts);
   return { saved, skipped, linkedProjectId, projectCreated, contractDbId, projectIdentity, projectLinkConflicts };

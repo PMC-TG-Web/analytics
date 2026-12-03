@@ -112,18 +112,19 @@ function normalizedLineKeyPart(value: unknown): string {
   return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function commitmentMakerLineKey(line: CommitmentMakerLineItem, combineDifferentUnitCosts: boolean): string {
-  return [
+function commitmentMakerLineKey(line: CommitmentMakerLineItem & { wbsCodeId?: string | null }, combineDifferentUnitCosts: boolean): string {
+  return JSON.stringify([
     normalizedLineKeyPart(line.costCode).replace(/\s+/g, ""),
     normalizedLineKeyPart(line.costType),
     normalizedLineKeyPart(line.sourceWbsCodeId),
+    normalizedLineKeyPart(line.wbsCodeId),
     normalizedLineKeyPart(line.description),
     normalizedLineKeyPart(line.uom),
     // Keep credits and positive quantities separate so their sum cannot erase
     // a priced line or produce a zero-quantity weighted unit cost.
     String(Math.sign(line.quantity)),
     ...(combineDifferentUnitCosts ? [] : [String(line.unitCost)]),
-  ].join("|");
+  ]);
 }
 
 const LABOR_DESCRIPTIONS_BY_CODE: Record<string, string> = {
@@ -161,33 +162,51 @@ export function commitmentMakerLaborDescription(description: string, costCode: s
   return LABOR_DESCRIPTIONS_BY_CODE[costCode.trim().split(".")[0]] || description;
 }
 
+function matchingCommitmentLines<T extends CommitmentMakerLineItem>(lines: T[], combineDifferentUnitCosts: boolean): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const line of lines) {
+    const key = commitmentMakerLineKey(line, combineDifferentUnitCosts);
+    const matches = groups.get(key);
+    if (matches) matches.push(line);
+    else groups.set(key, [line]);
+  }
+  return [...groups.values()];
+}
+
+function sumCommitmentLines<T extends CommitmentMakerLineItem>(matches: T[], preserveRate: boolean): T {
+  const line = { ...matches[0] };
+  if (preserveRate && matches.length === 1) return line;
+  let amountCents = Math.round(commitmentMakerLineAmount(line) * 100);
+  let weighted = line.subtotalOverride !== null;
+  for (const next of matches.slice(1)) {
+    amountCents += Math.round(commitmentMakerLineAmount(next) * 100);
+    line.quantity = Math.round((line.quantity + next.quantity) * 1_000_000) / 1_000_000;
+    weighted ||= line.unitCost !== next.unitCost || next.subtotalOverride !== null;
+  }
+  const amount = amountCents / 100;
+  if (!preserveRate && weighted && line.quantity !== 0) {
+    line.unitCost = Math.round(amount / line.quantity * 10_000) / 10_000;
+  }
+  line.subtotalOverride = weighted || Math.round(line.quantity * line.unitCost * 100) !== amountCents ? amount : null;
+  return line;
+}
+
 export function consolidateCommitmentMakerLineItems(
   lineItems: CommitmentMakerLineItem[],
   options: { combineDifferentUnitCosts?: boolean } = {},
 ): CommitmentMakerLineItem[] {
-  const consolidated = new Map<string, { line: CommitmentMakerLineItem; amountCents: number; weighted: boolean }>();
-  for (const sourceLine of lineItems) {
-    const line = { ...sourceLine, description: commitmentMakerLaborDescription(sourceLine.description, sourceLine.costCode, sourceLine.uom) };
-    const key = commitmentMakerLineKey(line, options.combineDifferentUnitCosts === true);
-    const existing = consolidated.get(key);
-    if (existing) {
-      existing.weighted ||= existing.line.unitCost !== line.unitCost || line.subtotalOverride !== null;
-      existing.amountCents += Math.round(commitmentMakerLineAmount(line) * 100);
-      existing.line.quantity = Math.round((existing.line.quantity + line.quantity) * 1_000_000) / 1_000_000;
-    } else {
-      consolidated.set(key, { line: { ...line }, amountCents: Math.round(commitmentMakerLineAmount(line) * 100), weighted: line.subtotalOverride !== null });
-    }
-  }
-  return [...consolidated.values()].map(({ line, amountCents, weighted }) => {
-    const amount = amountCents / 100;
-    if (weighted && line.quantity !== 0) {
-      line.unitCost = Math.round(amount / line.quantity * 10_000) / 10_000;
-    }
-    // Procore accepts an explicit amount. Retain it when four-decimal unit
-    // pricing cannot represent the original total exactly.
-    if (weighted || Math.round(line.quantity * line.unitCost * 100) !== amountCents) line.subtotalOverride = amount;
-    return line;
-  });
+  const lines = lineItems.map(line => ({
+    ...line, description: commitmentMakerLaborDescription(line.description, line.costCode, line.uom),
+  }));
+  return matchingCommitmentLines(lines, options.combineDifferentUnitCosts === true).map(matches => sumCommitmentLines(matches, false));
+}
+
+export function combineApprovedChangeOrderLines<T extends CommitmentMakerLineItem>(lines: T[]) {
+  const matches = matchingCommitmentLines(lines, false);
+  return {
+    lineItems: matches.map(group => sumCommitmentLines(group, true)),
+    componentLines: matches.filter(group => group.length > 1).flat(),
+  };
 }
 
 function normalizedGroupName(value: unknown): string {

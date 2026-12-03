@@ -33,6 +33,7 @@ type ProductivityLine = {
   costType: string | null;
   wbsCode: string | null;
   uom: string | null;
+  sourceUom?: string | null;
   expectedQuantity: number;
   usedQuantity: number;
   remainingQuantity: number;
@@ -1651,6 +1652,8 @@ export default function ProductivityAnalyticsPage() {
                                         {po.lines.map((line) => {
                                           const isOver = line.remainingQuantity < 0;
                                           const logRowKey = `line:${line.projectId}:${line.lineItemId}`;
+                                          const poUnit = (line.sourceUom === undefined ? line.uom : line.sourceUom)?.toUpperCase() || "units";
+                                          const totalsUnit = line.uom?.toUpperCase();
                                           const logsOpen = expandedLogRows.has(logRowKey);
                                           return (
                                             <Fragment key={line.lineItemId}>
@@ -1673,7 +1676,10 @@ export default function ProductivityAnalyticsPage() {
                                                 {line.costCode || line.wbsCode || "—"}
                                               </td>
                                               <td className="whitespace-nowrap px-3 py-3 text-right text-sm font-black text-slate-800">
-                                                {formatNumber(line.expectedQuantity)} <span className="text-[10px] text-slate-400">{(line.uom || "units").toUpperCase()}</span>
+                                                {formatNumber(line.expectedQuantity)} <span className="text-[10px] text-slate-400">{poUnit}</span>
+                                                {totalsUnit && totalsUnit !== poUnit && (
+                                                  <span className="block text-[10px] font-medium text-slate-500">{totalsUnit} in totals</span>
+                                                )}
                                               </td>
                                               <td className="whitespace-nowrap px-3 py-3 text-right text-sm font-black text-teal-700">{formatNumber(line.usedQuantity)}</td>
                                               <td className={`whitespace-nowrap px-3 py-3 text-right text-sm font-black ${isOver ? "text-rose-700" : "text-slate-700"}`}>

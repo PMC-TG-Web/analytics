@@ -6,6 +6,7 @@ type SourceRecord = Record<string, unknown>;
 // Never treat malformed, repeated, truncated or failed pages as an empty roster.
 export async function fetchCompletePurchaseOrderSnapshot(
   fetchPage: (page: number) => Promise<unknown>, perPage: number, maxPages = 100,
+  requireEmptyPage = false,
 ): Promise<SourceRecord[]> {
   const records: SourceRecord[] = [];
   const seen = new Set<string>();
@@ -15,12 +16,13 @@ export async function fetchCompletePurchaseOrderSnapshot(
     const batch = Array.isArray(response) ? response : envelope?.data ?? envelope?.results;
     if (!Array.isArray(batch)) throw new Error('Invalid purchase-order snapshot response.');
     for (const record of batch) {
-      const id = record && typeof record === 'object' ? String(record.id ?? '').trim() : '';
+      const rawId = record?.id;
+      const id = typeof rawId === 'string' || Number.isSafeInteger(rawId) ? String(rawId).trim() : '';
       if (!id || seen.has(id)) throw new Error('Missing or repeated purchase-order ID; snapshot is incomplete.');
       seen.add(id);
       records.push(record);
     }
-    if (batch.length < perPage) return records;
+    if (batch.length === 0 || (!requireEmptyPage && batch.length < perPage)) return records;
   }
   throw new Error('Purchase-order snapshot exceeded the pagination limit.');
 }

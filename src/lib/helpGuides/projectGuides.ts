@@ -590,7 +590,7 @@ export const projectGuides = [
     ],
   }),
   defineGuide('commitment-maker', {
-    updated: '2026-12-01',
+    updated: '2026-12-03',
     purpose: 'Create purchase orders in Procore without typing each line by hand. The page reads a project’s estimate, or the lines of an approved change order, shows you exactly what it will create, checks every line against the project’s budget codes, and then creates the purchase orders in Procore as Approved. Unlike most pages here, the final button changes Procore, so read the preview carefully. Open the page with the **Commitment Maker** button on the Commitments page.',
     steps: [
       {
@@ -619,6 +619,7 @@ export const projectGuides = [
         body: [
           'The badge reads **Ready to create** or **Creation blocked**.',
           'The boxes show the number of **POs**, **Line items**, the **Total**, **Source rows** and **Rows excluded**.',
+          'For an approved change order, matching lines appear once in the preview and on new PO imports. Commitment Maker adds the quantities and amounts when the budget assignment, description, unit and unit price match. Credits and additions stay separate. A previously posted PO keeps its original lines.',
           'Each proposed purchase order is a row marked **New PO**, **Resume existing** or **Append lines**. Click the row to see its lines: **Budget Code**, **Description**, **Quantity**, **UOM**, **Unit Cost** and **Amount**.',
           'Cubic-yard (CY) lines accept **Materials (.M)** or **Concrete (.CON)** for the same cost code. If the project has both, the preview uses the source line’s type and defaults to .M when the source specifies neither. If only one type is available, it uses that type. Duplicate matches for the selected type block creation.',
           'A red box headed **Fix these items before creating** lists what is wrong. Correct it in Procore or in the workbook, then preview again.',
@@ -668,6 +669,7 @@ export const projectGuides = [
     example: 'An approved change order for extra curb belongs on existing PO 12. You choose **Approved Change Order**, the change order, **Existing Purchase Order** and PO 12, then click **Preview and Validate**. The preview shows one row marked **Append lines** with three lines totaling $4,200. You tick the review box and click **Add PCO Lines to Existing PO**. Choosing **New Purchase Order** instead would have created a separate purchase order.',
     checks: [
       'A message appears where the estimate name should be, such as “No primary estimate is marked in Procore.” Mark the right estimate as Primary in Procore Bid Board, then click **Refresh from Procore**.',
+      'A renamed assembly item can keep its catalog budget code even when its original description is blank. Other items in the estimate group must identify the assembly, and exactly one component must match the original item details. If the preview still says “no usable budget code”, check the assignment on that estimate line in Procore, then click **Refresh from Procore**.',
       'A line “requires exactly one” budget code, “did not resolve to one required code”, or “is not in this project’s budget/WBS”. Check the project’s **Budget** in Procore, even if the code already looks correct in Estimating. If you changed the estimate’s budget code, send the updated estimate to the budget again. Confirm the required code is in the project budget, then click **Preview and Validate**. For example, changing Somero from .C to .LS in the estimate does not update a project budget that still has .C.',
       '“The base estimate was already imported”. A project’s estimate can be turned into purchase orders once. For added scope, use **Approved Change Order**.',
       '“This change order was already added to PO” and a number. A change order can be used once. If it went to the wrong purchase order, click **Delete from PO**, confirm, and add it again.',

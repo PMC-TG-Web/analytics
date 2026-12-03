@@ -322,13 +322,28 @@ test("blocks historical successful imports that are not yet in the claim ledger"
   };
   const { inspectCommitmentMakerChangeOrderClaim } = loadModule(prisma);
 
-  assert.equal(await inspectCommitmentMakerChangeOrderClaim({
+  const result = await inspectCommitmentMakerChangeOrderClaim({
     companyId: "company-1",
     projectId: "project-1",
     aliases: [{ sourceKind: "potential_change_order", sourceId: "100" }],
     targetKind: "existing_purchase_order",
     requestedTargetCommitmentId: "801",
-  }), "This change order is already assigned to PO 800 and cannot be added to a different PO.");
+  });
+  assert.equal(result.blockReason, "This change order is already assigned to PO 800 and cannot be added to a different PO.");
+  assert.equal(result.resumeFingerprint, null);
+});
+
+test("a failed split import cannot resume by adding the grouped quantity to the same PO", async () => {
+  const application = claim({ id: "application-1", requestFingerprint: "source" });
+  const prisma = {
+    $transaction: callback => callback(prisma),
+    commitmentMakerChangeOrderAlias: { findMany: async () => [{ applicationId: application.id, application }] },
+  };
+  const { inspectCommitmentMakerChangeOrderClaim, claimCommitmentMakerChangeOrder } = loadModule(prisma);
+  const params = { companyId: "company", projectId: "project", aliases: [{ sourceKind: "change_order_package", sourceId: "1" }],
+    targetKind: "existing_purchase_order", requestedTargetCommitmentId: "800" };
+  assert.equal((await inspectCommitmentMakerChangeOrderClaim(params)).resumeFingerprint, "source");
+  await assert.rejects(claimCommitmentMakerChangeOrder({ ...params, requestFingerprint: "combined-co:source" }), /changed since the previous attempt/);
 });
 
 test("enforces source uniqueness before any Procore mutation", () => {

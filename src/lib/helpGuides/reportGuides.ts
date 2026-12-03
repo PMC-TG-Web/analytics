@@ -493,7 +493,7 @@ export const reportGuides = [
     ],
   }),
   defineGuide('reporting', {
-    updated: '2026-11-12',
+    updated: '2026-12-03',
     purpose: 'Reporting (the page is titled **Project labor & materials**) shows the labor hours and material quantities actually used on each project, and downloads them as an Excel workbook. Use it for a summary of hours, concrete, rebar and other materials, for one project or for all projects. It shows quantities only, not dollar costs.',
     steps: [
       { title: 'Choose the project and dates', body: [
@@ -526,7 +526,7 @@ export const reportGuides = [
       ['Daily-log labor hours', 'Labor hours recorded on purchase-order lines in Procore productivity logs. They may overlap with timecard hours for the same work; do not assume they are additional hours.'],
       ['Subcontractor hours', 'Already included in the two hour figures and identified separately in the workbook. Do not add them again.'],
       ['Concrete (CY)', 'Concrete quantity used, in cubic yards, from productivity logs. Fiber, pumping and load fees are not counted.'],
-      ['Rebar (tons)', 'US tons (2,000 lb), calculated from recorded weight, or from bar size and length. Chairs, dowels, wire mesh and similar accessories are not counted.'],
+      ['Rebar (tons)', 'US tons (2,000 lb), calculated from recorded weight, or from bar size and length. Rebar keeps its saved PO unit even when it carries a concrete cost code. Chairs, dowels, wire mesh and similar accessories are not counted.'],
       ['Partial: entries not converted', 'Some rebar entries lack a usable bar size, length or unit, so the tonnage shown is incomplete. Open the project’s material items to find them.'],
       ['Material items', 'The number of separate material lines for the project. Each keeps its own item, cost code and unit. Unlike items and units are never added together.'],
       ['Other quantities', 'Equipment, rental, food, mobilization and service quantities, kept apart from materials and labor.'],
@@ -546,7 +546,7 @@ export const reportGuides = [
 ];
 
 const productivityDetails = {
-  updated: '2026-11-30',
+  updated: '2026-12-03',
   purpose: 'Field Productivity compares what each purchase order (PO) planned with what the field has recorded: quantities expected against quantities used, and labor hours budgeted against hours worked. Use it to spot overruns and lines with no entries, and to hand a finished project to the office. The **Analytics** menu item opens this same page.',
   steps: [
     { title: 'Find the project', body: [
@@ -592,6 +592,8 @@ const productivityDetails = {
   ],
   data: [
     'Expected quantities come from purchase-order lines saved from Procore. Used quantities come from Procore productivity logs. Deleted logs and logs on Billing File purchase orders are left out.',
+    'When a PO description identifies rebar, Analytics keeps the unit saved on that line and counts it toward rebar completion, even if the line carries a concrete cost code. After a Procore unit correction synchronizes, select **Refresh** to see it.',
+    'After the nightly PO sync reads the full schedule of values, **By PO** shows its current Procore lines in position order. **Expected** shows the PO unit. When a concrete or fiber reporting rule uses another unit, the row also shows the unit used in totals.',
     'Expected labor hours come from the project’s labor budget plus approved change orders. Hours used come from Procore timecards, plus any Project Management hours added through **Admin Closeout**.',
     'A purchase order removed from Procore disappears from this page and from **Admin Closeout** once the project’s purchase orders next synchronize completely. If a PO was replaced, only the replacement is counted. Purchase orders are tracked by their Procore ID, not their number.',
     '**Refresh** and reloading the page read saved data. They do not start a Procore sync.',
@@ -616,6 +618,7 @@ const productivityDetails = {
     'Compare like with like: the same unit and cost code. Quantity and labor hours are different measures even when the descriptions look alike.',
     'If a project or line is missing, set **PO Status** to **All statuses**, clear **Search** and the other filters, and check that its purchase orders and logs have synchronized from Procore.',
     'If a replaced purchase order still appears, the project’s purchase orders have not finished synchronizing. Select **Refresh** after the next sync. A matching PO number alone does not merge two purchase orders or move old logs.',
+    'If Procore removes or replaces an individual line, its field logs keep their original IDs. Logs without a current line or an existing reviewed mapping appear in the **Exceptions** count.',
     'If **Complete review** asks you to sign in, select **Sign in with Procore**, then select **Complete review** again.',
     'If the review button reads **Waiting for Complete** or shows a **Review** date, the project is not yet eligible. Hover over the button for the reason.',
     '**Admin Closeout** and the summary cards are hidden on small screens. Use a wider window.',

@@ -45,7 +45,7 @@ export const peopleGuides = [
     ],
   }),
   defineGuide('employees', {
-    updated: '2026-11-17',
+    updated: '2026-12-03',
     purpose: 'Use this page to keep the company’s employee list: contact details, job title, hourly rate, hire dates and whether each person is active. From each row you can also log time off and certifications. Administrators also choose here which pages each person can open.',
     steps: [
       { title: 'Find the person', body: [
@@ -97,7 +97,7 @@ export const peopleGuides = [
       ['Status column', 'A green **Active** or red **Inactive** label on each row. Clicking it switches the person straight away, without asking you to confirm.'],
       ['Email', 'The address the person signs in with. Their page access is attached to it.'],
       ['Rate / Hourly Rate', 'The hourly rate saved for the employee, shown as dollars per hour. It is not automatically the rate billed to a customer.'],
-      ['Navigation column', 'The access saved for the person, shown as short codes. Administrators can open **Edit** to see the same access as page checkboxes.'],
+      ['Navigation column', 'The main pages the person can actually open, shown by name. Blocked pages and retired schedule pages that now redirect to WIP are left out, and Home (open to everyone) is not listed. Administrator or owner roles show first. Point at the cell to see the saved access codes, or open **Edit** to see the page checkboxes.'],
       ['Navigation Permissions', 'The pages this person can open. Signing in alone does not open every page.'],
       ['Template', 'A standard set of pages for a job title. The **Template** button replaces the selected pages with that set and keeps any administrator or owner role.'],
       ['Manage Access Templates', 'Where an administrator changes the standard set for a job title with **Save Template**, or returns it to the built-in default with **Reset**. Saving a template does not change employees who already have access.'],

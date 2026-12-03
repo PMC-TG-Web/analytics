@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { discoverAppPages, generateAppPageInventory, pageRouteFromFile, watchAppPageInventory } from '../scripts/lib/appPageInventory.mjs';
 import { APP_PAGES } from '../src/lib/generated/appPages.js';
 import { resolveDiscoveredPagePermission } from '../src/lib/appPagePolicy.js';
-import { buildPageAccessCatalog, filterPageAccessCatalog, includedPageParents, PAGE_ACCESS_CATALOG } from '../src/lib/pageAccessCatalog.ts';
+import { buildPageAccessCatalog, filterPageAccessCatalog, includedPageParents, PAGE_ACCESS_CATALOG, summarizePageAccess } from '../src/lib/pageAccessCatalog.ts';
 import { expandAssignedPermissions, NAVIGATION_PERMISSION_OPTIONS } from '../src/lib/permissions.ts';
 import { resolvePermissionForPath } from '../src/lib/permissionRoutes.js';
 import { HELP_GUIDE_SUMMARIES } from '../src/lib/helpGuides/catalog.ts';
@@ -194,4 +194,12 @@ test('creating a new page automatically adds a protected assignable entry and li
     assert.ok(basename(root).startsWith('analytics-page-catalog-'));
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('employee access summary lists openable main pages with denials applied', () => {
+  const pages = summarizePageAccess(['!page:/employees/handbook', 'handbook', 'home', 'page:/analytics', 'wip', 'crew-dispatch', 'ADMIN']);
+  const label = path => PAGE_ACCESS_CATALOG.find(entry => entry.path === path).label;
+  assert.equal(pages[0], 'Administrator');
+  for (const path of ['/analytics', '/wip']) assert.ok(pages.includes(label(path)), path);
+  for (const path of ['/', '/employees/handbook', '/analytics/productivity', '/help/analytics', '/daily-crew-dispatch-board']) assert.ok(!pages.includes(label(path)), path);
 });

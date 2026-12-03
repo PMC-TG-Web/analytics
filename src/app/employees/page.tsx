@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Certification } from "@/types/certifications";
 import NavigationPermissionPicker from "@/components/NavigationPermissionPicker";
+import { summarizePageAccess } from "@/lib/pageAccessCatalog";
 import {
   getTemplatePermissionsForJobTitle,
   normalizeJobTitleTemplateKey,
@@ -1190,10 +1191,15 @@ function EmployeesContent() {
                       <td className="py-3 px-4 text-sm text-center font-semibold text-gray-900">
                         {employee.hourlyRate ? `$${employee.hourlyRate.toFixed(2)}/hr` : "-"}
                       </td>
-                      <td className="py-3 px-4 text-sm text-gray-600">
-                        {employee.navigationPermissions && employee.navigationPermissions.length > 0
-                          ? employee.navigationPermissions.join(", ")
-                          : "-"}
+                      <td className="py-3 px-4 text-sm text-gray-600" title={(employee.navigationPermissions || []).join(", ")}>
+                        {(() => {
+                          const pages = summarizePageAccess(employee.navigationPermissions || []);
+                          return pages.length > 0
+                            ? <div className="flex max-w-md flex-wrap gap-1">
+                                {pages.map(page => <span key={page} className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700">{page}</span>)}
+                              </div>
+                            : "No pages";
+                        })()}
                       </td>
                       <td className="py-3 px-4 text-center">
                         <button

@@ -3,6 +3,7 @@ import { PAGE_REDIRECTS, SYSTEM_PAGE_NOTES, resolveDiscoveredPagePermission } fr
 import { resolvePermissionForPath } from './permissionRoutes.js';
 import { pagePermission, supportingPageParents } from './independentPagePermissions.js';
 import { HELP_GUIDE_SUMMARIES } from './helpGuides/catalog.ts';
+import { expandAssignedPermissions } from './permissions.ts';
 
 export const PERMISSION_LABELS: Record<string, string> = {
   home: 'Home', dashboard: 'Dashboard', 'pm-dashboard': 'My Work', projects: 'Projects',
@@ -76,6 +77,17 @@ export const PAGE_ACCESS_CATALOG = buildPageAccessCatalog();
 export function includedPageParents(entry: PageAccessEntry, effective: readonly string[]) {
   return entry.parentPaths.filter(path => effective.includes(pagePermission(path)))
     .map(path => PAGE_ACCESS_CATALOG.find(parent => parent.path === path)?.label || readablePageName(path));
+}
+
+const ROLE_LABELS: Record<string, string> = { OWNER: 'Owner', ADMIN: 'Administrator' };
+
+/** Readable names of the main pages a saved permission list can actually open (denials applied). */
+export function summarizePageAccess(assigned: readonly string[], entries = PAGE_ACCESS_CATALOG): string[] {
+  const effective = new Set(expandAssignedPermissions([...assigned]).map(permission => permission.toLowerCase()));
+  const roles = Object.keys(ROLE_LABELS).filter(role => assigned.includes(role)).map(role => ROLE_LABELS[role]);
+  const pages = entries.filter(entry => entry.section === 'Pages' && entry.permission && entry.parentPaths.length === 0
+    && effective.has(entry.permission.toLowerCase())).map(entry => entry.label);
+  return [...roles, ...pages];
 }
 
 export function filterPageAccessCatalog(query: string, entries = PAGE_ACCESS_CATALOG) {

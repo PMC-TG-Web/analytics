@@ -512,6 +512,70 @@
   font-variant-numeric: tabular-nums;
 }
 
+.winnerField {
+  position: relative;
+}
+
+.winnerSuggestions {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  border: 1px solid #c8b99c;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(36 26 14 / 18%);
+}
+
+.winnerOption {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid #e4dfd5;
+  background: #fff;
+  padding: 10px 12px;
+  color: #241a0e;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.winnerOption span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.winnerOption span:last-child {
+  flex-shrink: 0;
+  color: #176232;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.winnerOption:hover,
+.winnerOption[aria-selected="true"] {
+  background: #f5eedb;
+}
+
+.winnerOption:focus-visible {
+  outline: 3px solid #a36d00;
+  outline-offset: -3px;
+}
+
+.noWinnerMatches {
+  margin: 0;
+  padding: 12px;
+  color: #493b2b;
+  font-size: 14px;
+}
+
 .soldButton {
   min-height: 56px;
   font-size: 16px;
@@ -634,8 +698,83 @@
 }
 
 @media (max-width: 440px) {
-  .auctionFields { grid-template-columns: 1fr; }
   .winnerCard { gap: 16px; padding: 38px 16px 24px; }
+}
+
+@media (max-width: 600px) {
+  .auctionToolbar {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .auctionYear { grid-column: span 4; }
+  .auctionPoints { grid-column: span 8; }
+  .auctionSkip { grid-column: span 6; }
+  .auctionRefresh,
+  .auctionFullscreen { grid-column: span 3; }
+
+  .auctionToolbar .button,
+  .auctionToolbar .toolbarInput {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 3px;
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .auctionForm { margin-top: 12px; }
+
+  .auctionFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .winnerField,
+  .soldButton { grid-column: 1 / -1; }
+
+  .auctionFields .formInput {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .winnerSuggestions {
+    position: static;
+    max-height: min(240px, 35vh);
+  }
+
+  .salesTable {
+    min-width: 0;
+    table-layout: fixed;
+    font-size: 14px;
+  }
+
+  .salesTable th,
+  .salesTable td {
+    min-width: 0;
+    padding: 8px 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .salesTable th:first-child,
+  .salesTable td:first-child {
+    position: static;
+    min-width: 0;
+    max-width: none;
+    box-shadow: none;
+  }
+
+  .salesTable th:nth-child(1) { width: 14%; }
+  .salesTable th:nth-child(2) { width: 24%; }
+  .salesTable th:nth-child(3) { width: 34%; }
+  .salesTable th:nth-child(4) { width: 28%; }
+
+  .salesTable .smallButton {
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 3px;
+  }
 }
 
 .emptyState {

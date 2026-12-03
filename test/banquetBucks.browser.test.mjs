@@ -223,3 +223,160 @@ test('projector view shows all employee balances, retains awards, and updates fo
     await browser.close();
   }
 });
+
+test('mobile auction offers touch and keyboard winner suggestions without horizontal scrolling', { skip: !enabled, timeout: 60_000 }, async () => {
+  const url = new URL(base);
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname), 'browser tests must stay local');
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const makePerson = (id, name, bucks, items = []) => ({
+    id, name, bucks, items, hireDate: null, yearsEmployed: null, games: {}, votes: {},
+  });
+  let state = {
+    year: 2025, years: [2025], nextAuctionItem: 13, updatedAt: null,
+    participants: [
+      makePerson('alex', 'Alex', 500),
+      makePerson('carter', 'Alex Carter', 400),
+      makePerson('morgan', 'Alex Morgan', 300),
+      makePerson('beth', 'Beth Zoom', 200),
+      makePerson('long', 'Christopher Alexandria Montgomery Example-Surname', 100,
+        [{ itemNumber: 12, price: 1000000, awardedAt: '2026-12-03T10:00:00.000Z' }]),
+      makePerson('longword', 'ExtraordinarilyLongUnbrokenEmployeeSurnameForTesting', 50),
+    ],
+  };
+  const actions = [];
+  await context.route('**/api/banquet-bucks?*', route => route.fulfill({ json: state }));
+  await context.route('**/api/banquet-bucks', async route => {
+    const { action } = route.request().postDataJSON();
+    actions.push(action);
+    if (action.type === 'awardItem') {
+      state = {
+        ...state, nextAuctionItem: action.itemNumber + 1,
+        participants: state.participants.map(person => person.id === action.participantId
+          ? { ...person, bucks: person.bucks - action.price, items: [...person.items, {
+            itemNumber: action.itemNumber, price: action.price, awardedAt: new Date().toISOString(),
+          }] } : person),
+      };
+    } else if (action.type === 'undoItem') {
+      state = {
+        ...state,
+        participants: state.participants.map(person => {
+          const item = person.items.find(entry => entry.itemNumber === action.itemNumber);
+          return item ? { ...person, bucks: person.bucks + item.price, items: person.items.filter(entry => entry !== item) } : person;
+        }),
+      };
+    } else {
+      throw new Error(`Unexpected auction action: ${action.type}`);
+    }
+    await route.fulfill({ json: { state, message: 'Test change saved.' } });
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}/banquet-bucks/auction?year=2025`);
+    const winner = page.getByLabel('Auction winner', { exact: true });
+    await winner.waitFor();
+    await page.getByRole('button', { name: 'Sold! Enter Winner' }).waitFor({ state: 'visible' });
+    await winner.tap();
+    await winner.fill('alex');
+    const suggestions = page.getByRole('listbox', { name: 'Matching employees' });
+    assert.equal(await suggestions.getByRole('option').count(), 4);
+    await screenshot(page, 'auction-mobile-suggestions');
+    await suggestions.getByRole('option', { name: /Alex Morgan/ }).tap();
+    assert.equal(await winner.inputValue(), 'Alex Morgan', 'tapping a suggestion fills the complete name');
+    assert.equal(await page.getByRole('listbox', { name: 'Matching employees' }).count(), 0);
+    assert.equal(await winner.evaluate(element => element === document.activeElement), false, 'touch selection dismisses input focus');
+    assert.equal(actions.length, 0, 'selecting a name does not save a sale');
+
+    await page.getByLabel('Winning price').fill('45');
+    await page.getByRole('button', { name: 'Sold! Enter Winner' }).tap();
+    await page.getByRole('button', { name: 'Undo item 13' }).waitFor();
+    assert.deepEqual(actions[0], { type: 'awardItem', participantId: 'morgan', itemNumber: 13, price: 45 });
+    assert.equal(state.participants.find(person => person.id === 'morgan').bucks, 255);
+    assert.equal(await page.getByLabel('Auction item number').inputValue(), '14');
+
+    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 600, height: 800 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(viewport);
+      const metrics = await page.evaluate(() => {
+        const tableContainer = document.querySelector('section[aria-label="Auction sales"] table').parentElement;
+        const item = document.querySelector('input[aria-label="Auction item number"]');
+        const price = document.querySelector('input[aria-label="Winning price"]');
+        const priceCell = document.querySelector('button[aria-label="Undo item 12"]').closest('tr').children[1];
+        const priceRange = document.createRange();
+        priceRange.selectNodeContents(priceCell);
+        const controls = document.querySelectorAll('nav[aria-label="Auction controls"] button, nav[aria-label="Auction controls"] a, nav[aria-label="Auction controls"] select, form[aria-label="Award auction item"] input, form[aria-label="Award auction item"] button, button[aria-label="Undo item 13"]');
+        return {
+          width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth,
+          tableWidth: tableContainer.clientWidth, tableScrollWidth: tableContainer.scrollWidth,
+          itemTop: item.getBoundingClientRect().top, priceTop: price.getBoundingClientRect().top,
+          priceLines: priceRange.getClientRects().length,
+          inputFont: parseFloat(getComputedStyle(item).fontSize),
+          targets: Array.from(controls, element => {
+            const box = element.getBoundingClientRect();
+            return { label: element.getAttribute('aria-label') || element.textContent.trim(), width: box.width, height: box.height };
+          }),
+        };
+      });
+      assert.ok(metrics.scrollWidth <= metrics.width, `no page overflow at ${viewport.width}px: ${JSON.stringify(metrics)}`);
+      if (viewport.width <= 600) {
+        assert.ok(metrics.tableScrollWidth <= metrics.tableWidth + 1, `sold items fit without sideways scrolling at ${viewport.width}px`);
+        assert.equal(metrics.itemTop, metrics.priceTop, `item and price share a row at ${viewport.width}px`);
+        assert.equal(metrics.priceLines, 1, `prices stay readable on one line at ${viewport.width}px`);
+        assert.ok(metrics.inputFont >= 16, 'mobile input text is at least 16px');
+        assert.ok(metrics.targets.every(target => target.width >= 44 && target.height >= 44),
+          `mobile controls have usable touch targets: ${JSON.stringify(metrics.targets)}`);
+      }
+      if ([320, 390, 1280].includes(viewport.width)) await screenshot(page, `auction-layout-${viewport.width}`);
+      if (viewport.width === 320) {
+        await page.getByRole('region', { name: 'Auction sales' }).scrollIntoViewIfNeeded();
+        await screenshot(page, 'auction-sales-320');
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+    }
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await winner.fill('extraordinarily');
+    const suggestionSize = await suggestions.evaluate(element => ({
+      width: element.parentElement.clientWidth, scrollWidth: element.parentElement.scrollWidth,
+    }));
+    assert.ok(suggestionSize.scrollWidth <= suggestionSize.width,
+      `long names fit the suggestion list without horizontal scrolling: ${JSON.stringify(suggestionSize)}`);
+    await suggestions.scrollIntoViewIfNeeded();
+    await screenshot(page, 'auction-long-name-320');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByLabel('Winning price').fill('7');
+    await winner.fill('nobody');
+    assert.match(await page.getByRole('status').last().innerText(), /No matching employees/);
+    await winner.press('Enter');
+    assert.match(await page.getByRole('alert').filter({ hasText: 'Choose an employee' }).innerText(), /Choose an employee/);
+    assert.equal(actions.length, 1, 'an unmatched name cannot be sold');
+    await winner.fill('Alex');
+    await winner.press('ArrowDown');
+    await winner.press('Escape');
+    assert.equal(await winner.getAttribute('aria-expanded'), 'false');
+    await winner.press('ArrowDown');
+    await winner.press('ArrowDown');
+    await winner.press('Enter');
+    assert.equal(await winner.inputValue(), 'Alex Carter', 'keyboard selection overrides an exact shorter name');
+    assert.equal(actions.length, 1, 'choosing a suggestion with Enter does not submit a sale');
+    await winner.fill('mor');
+    await winner.press('Tab');
+    assert.equal(await winner.inputValue(), 'Alex Morgan', 'Tab still completes a partial name');
+    assert.equal(actions.length, 1);
+
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Undo item 13' }).tap();
+    await page.getByRole('button', { name: 'Undo item 13' }).waitFor({ state: 'hidden' });
+    assert.deepEqual(actions[1], { type: 'undoItem', itemNumber: 13 });
+    assert.equal(state.participants.find(person => person.id === 'morgan').bucks, 300);
+
+    await winner.fill('Alex');
+    await winner.press('Enter');
+    await page.getByRole('button', { name: 'Undo item 14' }).waitFor();
+    assert.deepEqual(actions[2], { type: 'awardItem', participantId: 'alex', itemNumber: 14, price: 7 },
+      'Enter still submits an exact winner name');
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});

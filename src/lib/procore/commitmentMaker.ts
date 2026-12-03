@@ -7,6 +7,7 @@ export type CommitmentMakerLineItem = {
   costCode: string;
   costType: string;
   sourceWbsCodeId?: string | null;
+  preserveDescription?: true;
   description: string;
   quantity: number;
   uom: string;
@@ -196,7 +197,7 @@ export function consolidateCommitmentMakerLineItems(
   options: { combineDifferentUnitCosts?: boolean } = {},
 ): CommitmentMakerLineItem[] {
   const lines = lineItems.map(line => ({
-    ...line, description: commitmentMakerLaborDescription(line.description, line.costCode, line.uom),
+    ...line, description: line.preserveDescription ? line.description : commitmentMakerLaborDescription(line.description, line.costCode, line.uom),
   }));
   return matchingCommitmentLines(lines, options.combineDifferentUnitCosts === true).map(matches => sumCommitmentLines(matches, false));
 }

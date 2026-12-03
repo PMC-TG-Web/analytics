@@ -1,9 +1,12 @@
 import {
   combineCommitmentMakerGroups,
+  commitmentMakerLaborDescription,
   consolidateCommitmentMakerLineItems,
   isCommitmentMakerExcludedLine,
   isCommitmentMakerEstimateMatchingLine,
   normalizeCommitmentMakerCostType,
+  selectCommitmentMakerWbsCandidate,
+  type CommitmentMakerWbsCandidate,
   type CommitmentMakerGroup,
   type CommitmentMakerParseResult,
 } from './commitmentMaker';
@@ -46,14 +49,18 @@ function costCode(value: unknown): string {
   return text(code.full_code || code.code || code.flat_code || value);
 }
 
+function estimateCostType(line: RecordValue): string {
+  const explicit = estimateRecord(line.cost_code_type);
+  return text(explicit.code || explicit.name || line.cost_code_type || line.cost_type_code);
+}
+
 /** Estimate-specific assignments take precedence over the linked catalog default. */
 export function primaryEstimateCostAssignment(line: RecordValue) {
   const item = estimateRecord(line.cost_item);
-  const budget = estimateRecord(line.budget_code);
-  const lineCode = costCode(line.cost_code) || costCode(budget) || costCode(line.wbs_code);
+  const budgetCode = typeof line.budget_code === 'string' ? line.budget_code : estimateRecord(line.budget_code);
+  const lineCode = costCode(line.cost_code) || costCode(budgetCode) || costCode(line.wbs_code);
   const code = lineCode || costCode(item.cost_code);
-  const explicitType = estimateRecord(line.cost_code_type);
-  const type = text(explicitType.code || explicitType.name || line.cost_code_type || line.cost_type_code)
+  const type = estimateCostType(line)
     || (code.includes('.') ? code.split('.').at(-1) : '')
     || (!lineCode ? text(item.cost_type_code) : '') || 'M';
   return { code, type };
@@ -120,14 +127,13 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
     const item = estimateRecord(line.cost_item);
     const matches = assemblyIndexes.get(catalogId)?.get(assemblyItemKey(item)) || [];
     const description = normalizedItemText(item.description);
-    const candidates = description
-      ? matches.filter(candidate => normalizedItemText(candidate.item.description) === description)
-      : matches;
-    candidatesByLine.set(line, candidates);
+    const exact = description ? matches.filter(candidate => normalizedItemText(candidate.item.description) === description) : [];
+    // Procore lets the estimator edit the description on a copied component.
+    // Prefer its full metadata, then try its original catalog name and attributes.
+    candidatesByLine.set(line, exact.length ? exact : matches);
     const scope = scopeKey(line, catalogId);
-    // A child with a blank description cannot establish its own parent assembly.
-    if (!description || !scope || !candidates.length) continue;
-    const parents = new Set(candidates.map(candidate => candidate.assemblyId));
+    if (!scope || !exact.length) continue;
+    const parents = new Set(exact.map(candidate => candidate.assemblyId));
     const common = commonAssemblies.get(scope);
     // A group can identify an assembly only when every matching original item
     // belongs to it. Conflicting groups never choose a best-scoring substitute.
@@ -145,11 +151,7 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
     if (catalogId) {
       let candidates = candidatesByLine.get(line) || [];
       const common = commonAssemblies.get(scopeKey(line, catalogId));
-      if (!text(item.description)) {
-        if (common?.size !== 1) return line;
-        candidates = candidates.filter(candidate => common.has(candidate.assemblyId));
-        if (candidates.length !== 1) return line;
-      } else if (new Set(candidates.map(assignmentKey)).size > 1) {
+      if (new Set(candidates.map(assignmentKey)).size > 1) {
         candidates = common?.size ? candidates.filter(candidate => common.has(candidate.assemblyId)) : [];
       }
       const assignments = new Set(candidates.map(assignmentKey));
@@ -161,20 +163,73 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
   });
 }
 
+type NamedBudgetCode = CommitmentMakerWbsCandidate & { name: string };
+
+export function primaryEstimateLineDescription(line: RecordValue): string {
+  const item = estimateRecord(line.cost_item);
+  return text(line.name) || text(line.description) || text(item.description) || text(item.name)
+    || text(estimateRecord(line.budget_code).name) || text(estimateRecord(line.cost_code).name);
+}
+
+function indexProjectBudgetNames(records: RecordValue[]) {
+  const byName = new Map<string, NamedBudgetCode[]>();
+  const byCode = new Map<string, NamedBudgetCode[]>();
+  const seen = new Set<string>();
+  for (const record of records) {
+    const nested = estimateRecord(record.wbs_code);
+    const wbs = Object.keys(nested).length ? nested : record;
+    const flatCode = text(wbs.flat_code || record.cost_code_string);
+    const id = text(nested.id || record.wbs_code_id || (record.flat_code && record.id));
+    const [code, type, extra] = flatCode.split('.');
+    if (!/^[1-9]\d*$/.test(id) || !code || !type || extra !== undefined || seen.has(id)) continue;
+    if (text(wbs.status) && normalizedItemText(wbs.status) !== 'active') continue;
+    seen.add(id);
+    const segment = Array.isArray(wbs.segment_items) && wbs.segment_items.map(estimateRecord)
+      .find(item => estimateRecord(item.segment).type === 'cost_code');
+    const fullName = text(wbs.flat_name) || text(wbs.description);
+    // In a two-segment budget the final segment of the flat name is the cost type.
+    const name = text(segment && segment.name) || text(estimateRecord(record.cost_code).name)
+      || (fullName.includes('.') ? fullName.slice(0, fullName.lastIndexOf('.')).trim() : fullName);
+    const assignment = { id, costCode: code, costType: normalizeCommitmentMakerCostType(type), flatCode, name };
+    byCode.set(code, [...(byCode.get(code) || []), assignment]);
+    for (const key of new Set([name, fullName].map(normalizedItemText).filter(Boolean))) {
+      byName.set(key, [...(byName.get(key) || []), assignment]);
+    }
+  }
+  return { byName, byCode };
+}
+
+function namedProjectBudget(line: RecordValue, index: Map<string, NamedBudgetCode[]>) {
+  const item = estimateRecord(line.cost_item);
+  const requestedType = normalizeCommitmentMakerCostType(estimateCostType(line) || item.cost_type_code);
+  const names = [line.name, line.description, item.name, item.description, estimateRecord(line.cost_code).name,
+    estimateRecord(line.budget_code).name, estimateRecord(line.wbs_code).name];
+  const matches = new Map<string, NamedBudgetCode>();
+  for (const name of names) {
+    for (const match of index.get(normalizedItemText(name)) || []) {
+      if (!requestedType || requestedType === match.costType) matches.set(match.id, match);
+    }
+  }
+  return matches.size === 1 ? matches.values().next().value : undefined;
+}
+
 /** Match the workbook's exclusions and zero-priced hourly labor, using estimate cost (not sales). */
-export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecords: RecordValue[]): CommitmentMakerParseResult {
+export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecords: RecordValue[], projectBudget: RecordValue[] = []): CommitmentMakerParseResult {
   if (!lines.length) throw new PrimaryEstimateError('The primary estimate has no line items.');
   if (lines.length > 5_000 || groupRecords.length > 100) throw new PrimaryEstimateError('The primary estimate exceeds the import limit of 100 groups or 5,000 lines.');
   const groupById = new Map(groupRecords.map(group => [text(group.id), group]));
+  const budget = indexProjectBudgetNames(projectBudget);
   const groups = new Map<string, CommitmentMakerGroup>();
   let skippedRows = 0;
   for (const line of [...lines].sort((a, b) => text(a.id).localeCompare(text(b.id), undefined, { numeric: true }))) {
     const item = estimateRecord(line.cost_item);
-    const description = text(line.name || line.description || item.name);
     const assignment = primaryEstimateCostAssignment(line);
-    const originalCode = assignment.code;
-    const baseCode = originalCode.substring(0, 12).trim();
+    const namedBudget = !assignment.code && budget.byName.size ? namedProjectBudget(line, budget.byName) : undefined;
+    const originalCode = assignment.code || namedBudget?.costCode || '';
+    const baseCode = namedBudget?.costCode || originalCode.substring(0, 12).trim();
     const rawUnit = text(item.unit || line.uom || line.unit).toLowerCase().replace(/[_\s]+/g, '');
+    const description = primaryEstimateLineDescription(line)
+      || selectCommitmentMakerWbsCandidate(budget.byCode.get(baseCode) || [], assignment.type, null, rawUnit)?.name || '';
     const hourly = ['hr', 'hrs', 'hour', 'hours'].includes(rawUnit);
     const quantity = number(line.quantity ?? line.count);
     const amount = number(line.item_cost);
@@ -194,8 +249,11 @@ export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecord
     const key = groupName.toLowerCase().replace(/\s+/g, ' ');
     const group = groups.get(key) || { name: groupName, lineItems: [] };
     const uom = hourly ? 'hours' : ({ cuyd: 'cy', sqft: 'sf', each: 'ea' }[rawUnit] || rawUnit);
+    const renamed = text(line.name) && text(item.name) && text(line.name) !== text(item.name);
     group.lineItems.push({
-      costCode: baseCode, costType: normalizeCommitmentMakerCostType(assignment.type),
+      costCode: baseCode, costType: namedBudget?.costType || normalizeCommitmentMakerCostType(assignment.type),
+      ...(namedBudget ? { sourceWbsCodeId: namedBudget.id } : {}),
+      ...(renamed && commitmentMakerLaborDescription(description, baseCode, uom) !== description ? { preserveDescription: true as const } : {}),
       description, quantity, uom, unitCost: Math.round(unitCost * 10_000) / 10_000,
       subtotalOverride: hourly ? 0 : amount === null ? null : Math.round(amount * 100) / 100,
     });

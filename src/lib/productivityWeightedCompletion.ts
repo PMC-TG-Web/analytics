@@ -47,31 +47,26 @@ function isFiberLine(description: unknown): boolean {
   return /\bfib(?:er|re)/.test(clean(description));
 }
 
+function isReinforcingDescription(description: unknown): boolean {
+  return /\b(rebar|reinforc|reinforcing (?:bars?|steel)|reinforcement bars?|wire\s*mesh|welded\s*wire|wwf|bar\s*chair|smooth\s*dowel)\b/.test(clean(description));
+}
+
 export function classifyProductivityCompletionLine(
   line: Pick<ProductivityCompletionLine, "description" | "costCode" | "uom">,
 ): Exclude<CompletionCategory, "labor"> {
-  const description = clean(line.description);
   const costCode = clean(line.costCode);
   const uom = clean(line.uom);
 
   // Fiber is purchased and tracked by each even when it shares a concrete
   // material cost code. It must not contribute to the concrete CY rollup.
-  if (isFiberLine(description)) return "other";
+  if (isFiberLine(line.description)) return "other";
 
-  // These are concrete quantity codes even when legacy Procore commitments
-  // carry EA instead of CY.
-  if (CONCRETE_COST_CODES.has(costCode)) return "concrete";
-
-  // Reinforcing descriptions take precedence over UOM because a handful of
-  // legacy commitment lines carry an incorrect CY unit.
-  if (
-    costCode.startsWith("03-200-")
-    || /\b(rebar|reinforc|wire\s*mesh|welded\s*wire|wwf|bar\s*chair|smooth\s*dowel)\b/.test(description)
-  ) {
+  // Rebar can share a concrete cost code on a Procore purchase order.
+  if (costCode.startsWith("03-200-") || isReinforcingDescription(line.description)) {
     return "rebar";
   }
 
-  if (uom === "cy") return "concrete";
+  if (CONCRETE_COST_CODES.has(costCode) || uom === "cy") return "concrete";
 
   return "other";
 }
@@ -80,7 +75,7 @@ export function normalizeProductivityCompletionUom(
   line: Pick<ProductivityCompletionLine, "description" | "costCode" | "uom">,
 ): string | null {
   if (isFiberLine(line.description)) return "EA";
-  if (CONCRETE_COST_CODES.has(clean(line.costCode))) return "CY";
+  if (CONCRETE_COST_CODES.has(clean(line.costCode)) && !isReinforcingDescription(line.description)) return "CY";
   const uom = String(line.uom ?? "").trim();
   return uom || null;
 }

@@ -98,7 +98,7 @@ export const operationsGuides = [
     ],
   }),
   defineGuide('crew-scorecard', {
-    updated: '2026-11-12',
+    updated: '2026-12-03',
     purpose: 'Use this page to review one week of field records for each person who entered them: hours, jobs, concrete used, rebar, and how the concrete pace compares with the estimate. It also points out records that look incomplete. This read-only preview opens only on a computer running the app locally for development, not on the live site. You also need permission for the Crew Scorecard page, which normally comes with Analytics access.',
     steps: [
       { title: 'Pick the week', body: [
@@ -129,7 +129,7 @@ export const operationsGuides = [
     data: [
       'Hours and quantities come from timecards and daily logs already saved in the app from Procore.',
       'Subcontractor timecards and logs, billing-only logs, and deleted or voided records are left out. Their counts are listed under **How to read this scorecard** at the bottom of the page.',
-      'Units and item descriptions come from the purchase-order line each daily log was entered against.',
+      'Units and item descriptions come from the purchase-order line each daily log was entered against. Rebar keeps its saved PO unit even when the line carries a concrete cost code.',
       'Estimate pace comes from the job’s selected estimate. Change orders are not included.',
       'Foremen are active employees with a foreman job title in Employees. Today’s employee list does not prove who was on a crew in the past.',
       '**Refresh saved data** rereads what is already saved. It does not pull new records from Procore, and the **Read** time is not the time of the last Procore sync.',

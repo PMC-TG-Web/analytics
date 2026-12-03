@@ -54,6 +54,22 @@ test("fiber remains eaches and is excluded from concrete yards", () => {
   }
 });
 
+test("rebar on a concrete cost code retains the purchase-order unit and counts toward rebar completion", () => {
+  const rebar = line("#5 Rebar - 20' Pc - Foundation", 72.5, 36.25, "ea", "03-300-00-20");
+  for (const uom of ["ea", "LB", null]) {
+    const item = { ...rebar, uom };
+    assert.equal(classifyProductivityCompletionLine(item), "rebar");
+    assert.equal(normalizeProductivityCompletionUom(item), uom);
+  }
+
+  const concrete = line("Foundation Concrete", 100, 100, "ea", rebar.costCode);
+  const completion = calculateWeightedCompletion({ lines: [concrete, rebar] });
+  assert.deepEqual(completion.breakdown, [
+    { category: "concrete", ratio: 1, weight: 0.5 },
+    { category: "rebar", ratio: 0.5, weight: 0.5 },
+  ]);
+});
+
 test("EA sealers and repair products are not production concrete by description alone", () => {
   assert.equal(
     classifyProductivityCompletionLine(line("Concrete Repair Epoxy", 10, 0, "EA", "03-150-10-85")),

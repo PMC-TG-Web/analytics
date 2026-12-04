@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseProfitAndLoss } from '../scripts/lib/jobCloseoutQbo.mjs';
+import { readWithQuotaWait } from '../scripts/lib/jobCloseoutProcore.mjs';
+
+test('closeout reads resume the same page after short quota pauses and yield on long pauses', async () => {
+  let count = 0;
+  const quota = Object.assign(new Error('quota'), { status: 429, rateLimitUntil: new Date(Date.now() + 2000) });
+  assert.equal(await readWithQuotaWait(async () => {
+    if (++count === 1) throw quota;
+    return 'page two';
+  }, async ms => assert.ok(ms > 0 && ms <= 3000)), 'page two');
+  assert.equal(count, 2);
+  quota.rateLimitUntil = new Date(Date.now() + 3600_000);
+  await assert.rejects(readWithQuotaWait(async () => { throw quota; }, () => assert.fail('long quota pause')), quota);
+});
 
 test('QBO income accounts beside the Income subsection count once and reconcile to net income', () => {
   const cols = (...values) => values.map(value => ({ value }));

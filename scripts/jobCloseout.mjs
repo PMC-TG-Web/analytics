@@ -175,7 +175,11 @@ async function work() {
         },
       });
     } catch (e) {
-      const transient = job.attempts < 3 && !(e instanceof ForecastChanged);
+      const quotaDeferred = e.status === 429 && !job.report?.forecastSourceRunId;
+      const transient = quotaDeferred || (job.attempts < 3 && !(e instanceof ForecastChanged));
+      const retryAt = quotaDeferred
+        ? new Date(Math.max(Date.now() + 60_000, Number(new Date(e.rateLimitUntil || 0)) || 0))
+        : new Date(Date.now() + job.attempts * 15 * 60000);
       const safeError =
         job.report?.forecastSourceRunId && e.status
           ? 'Procore forecast request returned HTTP ' + e.status + '. Refresh to verify the current amounts.'
@@ -186,7 +190,8 @@ async function work() {
           state: transient ? 'retrying' : 'failed',
           error: safeError,
           claim: null,
-          retryAt: new Date(Date.now() + job.attempts * 15 * 60000),
+          retryAt,
+          ...(quotaDeferred ? { attempts: { decrement: 1 } } : {}),
         },
       });
       console.error(job.review.projectId, safeError);

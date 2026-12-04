@@ -2,8 +2,25 @@ import path from 'node:path';
 import { createJiti } from 'jiti';
 import { checkDirectCostLines } from '../../src/lib/jobCloseout.mjs';
 import { applyForecastPlan, forecastPlan } from './jobCloseoutForecast.mjs';
+import { procoreWorkerRetryPlan } from '../../src/lib/procoreWorkerBackoff.js';
 
 const jiti = createJiti(import.meta.url, { alias: { '@': path.resolve('src') } });
+
+// Retry the individual GET after a brief shared quota pause, so a long report
+// does not repeat every earlier page. Forecast mutations never use this helper.
+export async function readWithQuotaWait(read, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  const deadlineMs = Date.now() + 45_000;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read();
+    } catch (error) {
+      if (error.status !== 429 || attempt >= 4) throw error;
+      const plan = procoreWorkerRetryPlan({ deferred: true, rateLimitUntil: error.rateLimitUntil }, { deadlineMs });
+      if (plan.action !== 'wait') throw error;
+      await wait(plan.waitMs);
+    }
+  }
+}
 
 async function withCloseoutProcore(companyId, projectId, action) {
   const api = await jiti.import(path.resolve('src/lib/procore.ts'));
@@ -24,7 +41,7 @@ export function syncCloseoutProjectTeam(companyId, projectId) {
     const { fetchWipProjectTeam } = await jiti.import(path.resolve('src/lib/wipProjectTeam.ts'));
     const { saveSharedProjectTeam } = await jiti.import(path.resolve('src/lib/wipProjectTeamStore.ts'));
     const team = await fetchWipProjectTeam(companyId, projectId, (endpoint) =>
-      api.makeRequest(endpoint, token, undefined, companyId),
+      readWithQuotaWait(() => api.makeRequest(endpoint, token, undefined, companyId)),
     );
     await saveSharedProjectTeam(team);
     return team;
@@ -33,7 +50,7 @@ export function syncCloseoutProjectTeam(companyId, projectId) {
 
 async function withBudget(companyId, projectId, action) {
   return withCloseoutProcore(companyId, projectId, async (api, token) => {
-    const get = (endpoint) => api.makeRequest('/rest/v1.0/' + endpoint, token, {}, companyId);
+    const get = (endpoint) => readWithQuotaWait(() => api.makeRequest('/rest/v1.0/' + endpoint, token, {}, companyId));
     async function list(endpoint, rowKey = (r) => r.id) {
       const rows = [],
         ids = new Set();

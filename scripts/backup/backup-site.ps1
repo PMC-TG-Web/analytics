@@ -44,24 +44,20 @@ function Read-DotEnvFile {
 
 function Get-DatabaseUrl {
   param([string]$Root)
-
-  if ($env:DATABASE_URL) {
-    return $env:DATABASE_URL
-  }
-
-  $paths = @(
-    (Join-Path $Root '.env.local'),
-    (Join-Path $Root '.env')
-  )
-
-  foreach ($path in $paths) {
-    $envMap = Read-DotEnvFile -Path $path
-    if ($envMap.ContainsKey('DATABASE_URL') -and -not [string]::IsNullOrWhiteSpace($envMap['DATABASE_URL'])) {
-      return $envMap['DATABASE_URL']
+  $local = Read-DotEnvFile (Join-Path $Root '.env.local')
+  $base = Read-DotEnvFile (Join-Path $Root '.env')
+  foreach ($key in @('DIRECT_DATABASE_URL', 'DIRECT_URL', 'DATABASE_URL')) {
+    $value = [Environment]::GetEnvironmentVariable($key)
+    if (!$value) { $value = $local[$key] }
+    if (!$value) { $value = $base[$key] }
+    if (!$value) { continue }
+    $uri = $null
+    if ([Uri]::TryCreate($value, [UriKind]::Absolute, [ref]$uri) -and
+        $uri.Scheme -in @('postgres', 'postgresql') -and $uri.Host) {
+      return $uri
     }
   }
-
-  throw "DATABASE_URL not found in environment, .env.local, or .env"
+  throw 'Configure a native PostgreSQL connection in DIRECT_DATABASE_URL.'
 }
 
 function New-SafeDirectory {
@@ -108,7 +104,17 @@ New-SafeDirectory -Path $BackupRoot
 
 $timestamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
 $runDir = Join-Path $BackupRoot $timestamp
-New-SafeDirectory -Path $runDir
+New-Item -ItemType Directory -Path $runDir -ErrorAction Stop | Out-Null
+# The default Windows drive ACL can grant every local user read or modify access.
+# Set the new directory's inheritable rules before writing any database data.
+$acl = Get-Acl -LiteralPath $runDir
+$acl.SetAccessRuleProtection($true, $false)
+foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18', 'S-1-5-32-544')) {
+  $rule = [Security.AccessControl.FileSystemAccessRule]::new(
+    [Security.Principal.SecurityIdentifier]::new($sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+  $acl.AddAccessRule($rule)
+}
+Set-Acl -LiteralPath $runDir -AclObject $acl
 
 $dbUrl = Get-DatabaseUrl -Root $ProjectRoot
 $pgDumpPath = Get-PgDumpCommand
@@ -120,11 +126,27 @@ $dbDumpPath = Join-Path $runDir 'database.dump'
 $plainSqlPath = Join-Path $runDir 'database.sql'
 
 Write-Info "Creating PostgreSQL custom-format backup"
-$env:PGSSLMODE = 'require'
-& $pgDumpPath --format=custom --no-owner --no-privileges --file "$dbDumpPath" "$dbUrl"
-
-Write-Info "Creating PostgreSQL plain SQL backup"
-& $pgDumpPath --format=plain --no-owner --no-privileges --file "$plainSqlPath" "$dbUrl"
+$pgRestore = Join-Path (Split-Path $pgDumpPath) 'pg_restore.exe'
+$connection = [UriBuilder]::new($dbUrl)
+$oldPassword = $env:PGPASSWORD
+$oldSslMode = $env:PGSSLMODE
+try {
+  if ($connection.Password) { $env:PGPASSWORD = [Uri]::UnescapeDataString($connection.Password) }
+  $connection.Password = ''
+  $env:PGSSLMODE = 'require'
+  & $pgDumpPath --format=custom --no-owner --no-privileges --file $dbDumpPath --dbname $connection.Uri.AbsoluteUri
+  if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $dbDumpPath).Length -le 0) {
+    throw 'pg_dump failed. No completed backup was published.'
+  }
+} finally {
+  $env:PGPASSWORD = $oldPassword
+  $env:PGSSLMODE = $oldSslMode
+}
+Write-Info "Reading the complete archive to create the matching plain SQL backup"
+& $pgRestore --exit-on-error --no-owner --no-privileges --file $plainSqlPath $dbDumpPath
+if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $plainSqlPath).Length -le 0) {
+  throw 'pg_restore could not read the complete archive.'
+}
 
 $artifactPaths = @()
 $artifactPaths += $dbDumpPath
@@ -203,7 +225,10 @@ $cutoff = (Get-Date).AddDays(-1 * [Math]::Abs($KeepDays))
 Write-Info "Applying retention policy for backups older than $($cutoff.ToString('yyyy-MM-dd HH:mm:ss'))"
 
 Get-ChildItem -LiteralPath $BackupRoot -Directory |
-  Where-Object { $_.LastWriteTime -lt $cutoff } |
+  Where-Object { $_.LastWriteTime -lt $cutoff -and $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$' -and
+    !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+    $_.Parent.FullName -eq (Get-Item -LiteralPath $BackupRoot).FullName -and
+    (Test-Path -LiteralPath (Join-Path $_.FullName 'manifest.json') -PathType Leaf) } |
   ForEach-Object {
     Write-Info "Removing old backup: $($_.FullName)"
     Remove-Item -LiteralPath $_.FullName -Recurse -Force

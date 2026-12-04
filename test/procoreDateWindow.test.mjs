@@ -33,7 +33,7 @@ test("reconciliation rotates through bounded historical chunks", () => {
     chunkDays: 100,
   });
   assert.equal(first.startDate, "2026-05-25");
-  assert.equal(first.endDate, "2026-09-02");
+  assert.equal(first.endDate, "2026-09-01");
   assert.equal(first.reconciliationCursor.nextOffsetDays, 100);
   assert.equal(first.reconciliationCursor.completedCycle, false);
 

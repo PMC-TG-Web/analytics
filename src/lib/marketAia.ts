@@ -40,7 +40,8 @@ export function latestAiaPeriod(html: string, now = new Date()) {
 
 export function discoverAiaReleases(html: string, now = new Date()) {
   const releases = [];
-  const articles = [...html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)];
+  // The newsroom now wraps its teasers in another article containing a Home link.
+  const articles = [...html.matchAll(/<article\b[^>]*>((?:(?!<article\b)[\s\S])*?)<\/article>/gi)];
   if (!articles.length) throw new Error('AIA newsroom layout unavailable');
   for (const article of articles) {
     if (!/Architecture Billings Index/i.test(text(article[1]))) continue;
@@ -74,7 +75,8 @@ export function parseAiaRelease(html: string, url: string, now = new Date()): Ai
   const publishedAt = new Date(rawDate).toISOString();
   const article = /<article\b[^>]*class=["'][^"']*\bnode--view-mode-full\b[^"']*["'][^>]*>([\s\S]*?)<\/article>/i.exec(html);
   if (!article) throw new Error('AIA release body missing');
-  const body = text(article[1]);
+  // Related releases appear as nested teaser articles below the release text.
+  const body = text(article[1].split(/<article\b/i, 1)[0]);
   const dateline = new RegExp(`WASHINGTON [–—-] (${monthPattern}) (\\d{1,2}), (20\\d{2})`, 'i').exec(body);
   if (!dateline || calendarDate(dateline[1], dateline[2], dateline[3]) !== rawDate.slice(0, 10)) throw new Error('AIA dateline mismatch');
   const highlights = [...body.matchAll(new RegExp(`Key ABI highlights for (${monthPattern}) include:`, 'gi'))];
@@ -84,7 +86,7 @@ export function parseAiaRelease(html: string, url: string, now = new Date()): Ai
   const year = Number(rawDate.slice(0, 4)) - (reportMonth >= publicationMonth ? 1 : 0);
   const period = calendarDate(highlights[0][1], '1', String(year));
   if ((Date.parse(publishedAt) - Date.parse(period)) / 86_400_000 > 100) throw new Error('AIA reporting period mismatch');
-  const billings = indexValue(body, new RegExp(`Architecture Billings Index\\s*®?\\s*\\(ABI\\) score(?: for (?:the month|${monthPattern}))? (?:of|was|is) (\\d+(?:\\.\\d+)?)\\b`, 'gi'));
+  const billings = indexValue(body, new RegExp(`Architecture Billings Index\\s*®?\\s*\\(ABI\\)(?: score(?: for (?:the month|${monthPattern}))? (?:of|was|is)| (?:fell|rose|declined|increased) to) (\\d+(?:\\.\\d+)?)\\b`, 'gi'));
   // Only labeled national indices in the highlights block, never regional/sector averages.
   const national = body.slice(highlights[0].index!);
   const inquiries = indexValue(national, /Project inquiries index:\s*(\d+(?:\.\d+)?)\b/gi);

@@ -792,6 +792,21 @@ test("health alert deduplication ignores changing backlog counts", () => {
   );
 });
 
+test("health reports a single repeatedly failing nightly project and overdue historical Actuals", () => {
+  const now = new Date('2026-12-04T11:45:00Z');
+  const row = { newest_success: now, never_succeeded: 0, failed_projects: 1, max_failure_count: 3 };
+  const issues = evaluateProcoreSyncHealth({
+    datasets: [
+      { ...row, dataset: 'nightly_structure' },
+      { ...row, dataset: 'actuals_reconciliation', oldest_due: new Date(now.getTime() - 361 * 60_000) },
+    ],
+    webhookQueue: [], projectReconciliation: { last_success_at: now, last_attempt_at: now },
+  }, now);
+  assert.ok(issues.some(issue => issue.includes('nightly structure')));
+  assert.ok(issues.some(issue => issue.includes('historical actuals project')));
+  assert.ok(issues.some(issue => issue.includes('six hours overdue')));
+});
+
 test("background workers prioritize and drain multiple estimate projects per tick", async () => {
   const actualsWorker = await readFile(
     new URL("../netlify/functions/actuals-sync-background.mts", import.meta.url),

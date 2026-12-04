@@ -2,7 +2,7 @@ import { defineGuide } from './defineGuide.ts';
 
 export const reportGuides = [
   defineGuide('job-closeout', {
-    updated:'2026-11-30',
+    updated:'2026-12-04',
     purpose:'Job closeout gives the office one reconciliation for each completed Field Productivity review.',
     steps:[
       {title:'Select the job',body:'Each job card and report header lists the Paradise Masonry PMs assigned in Procore Project Team. No PM assigned means the saved team has no active Paradise PM. PM unavailable means the team has yet to sync. The desktop checks for new reviews and refresh requests every 15 minutes while signed in. Refresh from sources also updates the PM list. Check the report time and QBO project ID before reviewing the figures.'},
@@ -14,6 +14,7 @@ export const reportGuides = [
       {title:'Copy the internal closeout email',body:'Under Internal closeout email, select Prepare email overview. You can preview it on a complete report with zero remaining forecasts and cleanup items. After office signoff the wording changes to signed off and includes the saved review note. Edit the draft for your readers, select Copy overview, and paste the subject and text into your email. Edits apply to the draft on this screen.'}
     ],
     data:['The desktop reads the Procore Standard Budget, direct cost detail and prime change orders, the mapped QBO project’s accrual P&L and billing transactions, and the Current Payment Due cells in the project’s Excel applications.',
+      'Revenue includes the income accounts in the QuickBooks project report. The desktop checks that revenue plus other income less costs equals the reported net income before saving the result.',
       'The screen reads a saved report. A new PM completion or source refresh creates a separate report revision. A failed read shows the affected source.',
       'The email uses financials, approved change orders and the largest budget overruns from the displayed report. Preparing it reads the latest synchronized project timecards, eligible project management closeout hours and concrete quantity used in field logs. Labor hours and concrete cubic yards are compared with the project’s selected Bid Board estimate. Percentages divide recorded totals by positive estimated totals and can exceed 100%. Missing usage or estimates are labeled in the email.'],
     terms:[['Margin','Profit divided by revenue, expressed as a percentage. The QBO row uses accrual sales and net profit.'],['Projected Budget','The Standard Budget includes the change orders assigned to its budget rows. Approved prime changes without a corresponding row appear separately.'],['Signed contract basis','The entered revised prime amount adjusted for documented signed amounts reviewed by the office. Verify other amounts against the signed documents when closing.'],['Gross and net billing','AIA payments due are compared to invoices. Issued credit memos reduce net billing. Open credits reduce the open receivable.']],
@@ -432,7 +433,7 @@ export const reportGuides = [
     ],
   }),
   defineGuide('market-outlook', {
-    updated: '2026-11-12',
+    updated: '2026-12-04',
     purpose: 'Market Outlook gathers published construction-market information in one place: local development plans in and around Lancaster County, and national and regional indicators of demand, material costs, labor and financing. Use it as background when deciding which opportunities to follow and how busy the market may become. It supports planning. It does not forecast company sales or confirm that any project will be built.',
     steps: [
       { title: 'Check how current the data is', body: [
@@ -458,6 +459,7 @@ export const reportGuides = [
     data: [
       'Indicator cards use figures published by BLS (prices, employment, wages and unemployment), the Federal Reserve and Census through FRED (interest rates, lending and construction spending), EIA (diesel), Dodge (planning momentum and nonresidential building starts) and AIA (architecture billings, inquiries and design contracts).',
       'When the automatic check is switched on, the sources are checked once a day. Opening or reloading the page only reads saved data. If a check fails, the earlier figures stay in place.',
+      'The three AIA cards use national figures from the published monthly Architecture Billings Index release. The observation month can precede the publication date.',
       '**Commercial & multifamily project tracker** comes from Manheim Township’s published project tracker. It covers Manheim Township only and gives a posting date, not an approval or permit date.',
       '**Local development plans** comes from the Lancaster County list of plans scheduled for advisory review. It is a rolling meeting list, not every active project or issued permit.',
       '**Municipal plans & meeting records** covers Lancaster City, West Hempfield Township (plans under review), and Planning Commission records for East Hempfield, Lancaster, East Lampeter, West Lampeter and Manor townships. Meeting documents cover all planning business, not only building projects.',
@@ -546,7 +548,7 @@ export const reportGuides = [
 ];
 
 const productivityDetails = {
-  updated: '2026-12-03',
+  updated: '2026-12-04',
   purpose: 'Field Productivity compares what each purchase order (PO) planned with what the field has recorded: quantities expected against quantities used, and labor hours budgeted against hours worked. Use it to spot overruns and lines with no entries, and to hand a finished project to the office. The **Analytics** menu item opens this same page.',
   steps: [
     { title: 'Find the project', body: [
@@ -592,6 +594,7 @@ const productivityDetails = {
   ],
   data: [
     'Expected quantities come from purchase-order lines saved from Procore. Used quantities come from Procore productivity logs. Deleted logs and logs on Billing File purchase orders are left out.',
+    'The overnight worker checks purchase orders in groups of four. It saves completed orders as it goes and resumes an interrupted project. Daytime workers also pick up overdue checks.',
     'When a PO description identifies rebar, Analytics keeps the unit saved on that line and counts it toward rebar completion, even if the line carries a concrete cost code. After a Procore unit correction synchronizes, select **Refresh** to see it.',
     'After the nightly PO sync reads the full schedule of values, **By PO** shows its current Procore lines in position order. **Expected** shows the PO unit. When a concrete or fiber reporting rule uses another unit, the row also shows the unit used in totals.',
     'Expected labor hours come from the project’s labor budget plus approved change orders. Hours used come from Procore timecards, plus any Project Management hours added through **Admin Closeout**.',

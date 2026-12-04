@@ -29,6 +29,10 @@ export function parseProfitAndLoss(report, customer) {
     net = null;
   function visit(row, group) {
     const heading = row.Header?.ColData?.[0]?.value;
+    // QBO can put revenue accounts beside an Income subsection under this
+    // wrapper. The provider subtotal identifies the scope of its siblings.
+    if (heading === 'Ordinary Income/Expenses' && row.Summary?.ColData?.[0]?.value === 'Total for Income')
+      group = 'Income';
     if (['Income', 'Cost of Goods Sold', 'Expenses', 'Other Expenses', 'Other Income'].includes(heading))
       group = heading;
     const cols = row.ColData;

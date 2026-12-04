@@ -34,6 +34,13 @@ test('AIA discovers dated release cards and independently checks latest report m
   assert.throws(() => discoverAiaReleases('<p>Layout changed</p>', now));
 });
 
+test('nested news cards and related releases do not replace the national observation', () => {
+  assert.deepEqual(discoverAiaReleases('<article><a href="/">Home</a>' + listing + '</article>', now), [{ url, publishedDate: '2026-09-23' }]);
+  const release = article().replace('score for August was 49', 'fell to 44.9')
+    .replace('</article>', '<article>Project inquiries index: 99</article></article>');
+  assert.deepEqual(parseAiaRelease(release, url, now).values, { billings: 44.9, inquiries: 52, contracts: 48 });
+});
+
 test('AIA validates publisher, canonical link, dates, ranges, required labels and conflicting values', () => {
   const invalid = [
     article({ link: 'https://evil.test/release' }), article({ inquiries: 101 }), article({ billings: -1 }),

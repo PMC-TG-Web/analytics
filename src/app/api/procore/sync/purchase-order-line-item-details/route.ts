@@ -13,6 +13,7 @@ import {
 import { refreshCommitmentsAggMaterializedView } from "@/lib/commitmentsAggMv";
 import { readProcoreSyncCookieValues } from "@/lib/procoreSyncRequestCookies";
 import { fetchCompletePurchaseOrderSnapshot, retireMissingPurchaseOrders } from "@/lib/procorePurchaseOrderSnapshot";
+import { orderRosterChunk } from "@/lib/procoreChangeOrderSnapshot";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -314,6 +315,8 @@ async function runSync(request: Request) {
       }
     }
 
+    const chunked = publishLineSnapshots && explicitProjectIds.length === 1 && body.chunkPurchaseOrders === true;
+    let nextPurchaseOrderCursor: string | null = null;
     const summary = {
       success: true,
       companyId,
@@ -401,7 +404,8 @@ async function runSync(request: Request) {
         let persistenceComplete = true;
         let projectCreated = false;
 
-        for (const contract of contracts) {
+        const chunk = chunked ? orderRosterChunk(contracts, body.purchaseOrderCursor) : null;
+        for (const contract of chunk?.records ?? contracts) {
           if (requestDelayMs > 0) {
             await sleep(requestDelayMs);
           }
@@ -445,7 +449,9 @@ async function runSync(request: Request) {
           summary.totalLineItemContractDetailsFetched += details.length;
         }
 
-        if (publishLineSnapshots && !detailsNotEnabled && persistenceComplete) {
+        if (chunked && !persistenceComplete) summary.errors.push(`Incomplete purchase order lines for project ${projectId}.`);
+        nextPurchaseOrderCursor = chunk?.next ?? null;
+        if (publishLineSnapshots && !nextPurchaseOrderCursor && !detailsNotEnabled && persistenceComplete) {
           summary.retiredPurchaseOrderContracts += await retireMissingPurchaseOrders(prisma, {
             companyId, projectId, contracts, startedAt: snapshotStartedAt,
           });
@@ -474,7 +480,7 @@ async function runSync(request: Request) {
       await refreshCommitmentsAggMaterializedView();
     }
 
-    return NextResponse.json(summary);
+    return NextResponse.json(chunked ? { ...summary, nextPurchaseOrderCursor } : summary);
   } catch (err) {
     return NextResponse.json({ success: false, error: err instanceof Error ? err.message : String(err) }, { status: 500 });
   }

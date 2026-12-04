@@ -100,7 +100,7 @@ export function evaluateProcoreSyncHealth(snapshot: ProcoreSyncHealthSnapshot, n
   }
 
   const structure = datasets.get("nightly_structure");
-  if (structure && structure.failed_projects > 5) {
+  if (structure && (structure.failed_projects > 5 || structure.max_failure_count >= 3)) {
     issues.push(`${structure.failed_projects} nightly structure projects are failing.`);
   } else if (
     structure
@@ -114,6 +114,13 @@ export function evaluateProcoreSyncHealth(snapshot: ProcoreSyncHealthSnapshot, n
   }
 
   const bidBoardHeaders = datasets.get("nightly_bid_board_headers");
+  const history = datasets.get("actuals_reconciliation");
+  if (history && history.max_failure_count >= 3) {
+    issues.push(`${history.failed_projects} historical actuals project(s) have failed repeatedly.`);
+  }
+  if (history?.oldest_due && ageMinutes(history.oldest_due, now) > 360) {
+    issues.push(`Historical actuals reconciliation is more than six hours overdue.${quotaSuffix}`);
+  }
   if (bidBoardHeaders && bidBoardHeaders.max_failure_count >= 3) {
     issues.push(
       `${bidBoardHeaders.failed_projects} Bid Board header sync job(s) are repeatedly failing.`,

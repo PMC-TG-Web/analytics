@@ -85,7 +85,9 @@ export function buildReconciliationActualsWindow(params: {
   const completedCycle = nextOffsetDays >= totalLookbackDays;
   return {
     startDate: formatProcoreDate(new Date(params.now.getTime() - nextOffsetDays * DAY_MS)),
-    endDate: formatProcoreDate(new Date(params.now.getTime() - offsetDays * DAY_MS)),
+    // Today's entries belong to incremental polling. Historical reads can run
+    // just after Eastern midnight while a western project is still on yesterday.
+    endDate: formatProcoreDate(new Date(params.now.getTime() - Math.max(1, offsetDays) * DAY_MS)),
     mode: "reconciliation-chunk",
     reconciliationCursor: {
       offsetDays,

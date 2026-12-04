@@ -88,6 +88,8 @@ async function runStep(params: {
   timeoutMs?: number;
   syncScope?: string;
   changeOrderCursor?: string;
+  chunkPurchaseOrders?: boolean;
+  purchaseOrderCursor?: string;
 }) {
   try {
     const response = await fetch(`${params.origin}${params.path}`, {
@@ -102,6 +104,7 @@ async function runStep(params: {
         persistUnpackedFields: false,
         forceUserOAuth: false,
         ...(params.step === "budget-line-items" ? { fetchAll: true } : {}),
+        ...(params.chunkPurchaseOrders ? { chunkPurchaseOrders: true, purchaseOrderCursor: params.purchaseOrderCursor } : {}),
         syncScope: params.syncScope,
         ...(params.syncScope ? { chunkChangeOrders: true, changeOrderCursor: params.changeOrderCursor } : {}),
       }),
@@ -500,6 +503,8 @@ async function runPostInConnection(request: NextRequest) {
       projectId: project.projectId,
       timeoutMs: STRUCTURE_STAGE_TIMEOUT_MS,
       changeOrderCursor: progress.changeOrderCursor,
+      chunkPurchaseOrders: stage.step === 'purchase-order-line-item-details',
+      purchaseOrderCursor: progress.purchaseOrderCursor,
       ...stage,
     });
     steps.push(result);
@@ -508,10 +513,14 @@ async function runPostInConnection(request: NextRequest) {
     const pending = !success && result.status === "ok";
     const nextCursor = (stage.step === 'potential-change-orders' || stage.step === 'change-order-packages') && result.status === 'ok'
       ? (result.detail as { nextChangeOrderCursor?: string } | null)?.nextChangeOrderCursor : undefined;
+    const nextPoCursor = stage.step === 'purchase-order-line-item-details' && result.status === 'ok'
+      ? (result.detail as { nextPurchaseOrderCursor?: string } | null)?.nextPurchaseOrderCursor : undefined;
     const resumeCursor = result.status === 'error' ? progress.changeOrderCursor : nextCursor;
+    const resumePoCursor = result.status === 'error' ? progress.purchaseOrderCursor : nextPoCursor;
     const checkpoint = { cycleStartedAt: progress.cycleStartedAt,
-      steps: nextCursor ? progress.steps : steps.filter((step) => step.status === "ok"),
+      steps: nextCursor || nextPoCursor ? progress.steps : steps.filter((step) => step.status === "ok"),
       ...(resumeCursor ? { changeOrderCursor: resumeCursor } : {}),
+      ...(resumePoCursor ? { purchaseOrderCursor: resumePoCursor } : {}),
     };
     const rateLimit = steps.find((step) => step.rateLimited);
     const error = success || pending ? null : JSON.stringify(steps.find((step) => step.status === "error")?.detail || "Nightly structural sync failed").slice(0, 4_000);

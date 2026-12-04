@@ -26,6 +26,7 @@ const handler = async (request: Request) => {
   const purchaseOrderDiscovery: unknown[] = [];
   const estimateDetails: unknown[] = [];
   const structureCatchUp: unknown[] = [];
+  const reconciliationCatchUp: unknown[] = [];
   const estimateCap = Math.min(
     12,
     Math.max(3, Number.parseInt(process.env.PROCORE_ESTIMATE_MAX_PROJECTS_PER_TICK || "6", 10) || 6),
@@ -239,6 +240,20 @@ const handler = async (request: Request) => {
       }
       if (!poResponse.ok || poResult?.success === false) continue;
     }
+    // The hourly lane handles 72 chunks per day. With four chunks per project
+    // it cannot cover the active roster alone. Give due history the unused tail
+    // of each daytime tick after current data, honoring the shared Procore gate.
+    for (let i = 0; i < 2 && Date.now() + 60_000 < deadline; i++) {
+      const response = await fetch(`${baseUrl}/api/cron/actuals`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-sync-secret": expected },
+        body: JSON.stringify({ mode: "reconcile" }),
+      });
+      const result = await response.json().catch(() => null);
+      reconciliationCatchUp.push({ status: response.status, projectId: result?.projectId, reason: result?.reason });
+      if (!response.ok || !result?.success || result.skipped || result.deferred
+        || procoreWorkerRetryPlan(result, { deadlineMs: deadline }).action !== "proceed") break;
+    }
   }
   return Response.json({
     success: true,
@@ -248,6 +263,7 @@ const handler = async (request: Request) => {
     purchaseOrderDiscovery,
     estimateDetails,
     structureCatchUp,
+    reconciliationCatchUp,
     results,
   });
 };

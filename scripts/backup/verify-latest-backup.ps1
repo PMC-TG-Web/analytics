@@ -43,11 +43,10 @@ if (-not (Test-Path -LiteralPath $BackupRoot)) {
 }
 
 $candidateRuns = Get-ChildItem -LiteralPath $BackupRoot -Directory |
-  Where-Object { $_.Name -ne 'task-logs' } |
-  Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'manifest.json') }
+  Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$' }
 
 $latest = $candidateRuns |
-  Sort-Object LastWriteTime -Descending |
+  Sort-Object Name -Descending |
   Select-Object -First 1
 
 if (-not $latest) {
@@ -77,14 +76,20 @@ Original parser error: $($_.Exception.Message)
 "@
 }
 
+foreach ($name in @('database.dump', 'database.sql')) {
+  if (@($manifest.artifacts | Where-Object { $_.file -eq $name -and $_.bytes -gt 0 }).Count -ne 1) {
+    throw "Backup manifest requires a nonempty $name"
+  }
+}
 foreach ($artifact in $manifest.artifacts) {
+  if ([IO.Path]::GetFileName($artifact.file) -ne $artifact.file) { throw 'Invalid artifact name' }
   $artifactPath = Join-Path $runDir $artifact.file
   if (-not (Test-Path -LiteralPath $artifactPath)) {
     throw "Missing artifact: $($artifact.file)"
   }
 
   $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $artifactPath).Hash
-  if ($hash -ne $artifact.sha256) {
+  if ($hash -ne $artifact.sha256 -or (Get-Item -LiteralPath $artifactPath).Length -ne $artifact.bytes) {
     throw "Hash mismatch for $($artifact.file)"
   }
 
@@ -95,11 +100,12 @@ $dumpPath = Join-Path $runDir 'database.dump'
 if (Test-Path -LiteralPath $dumpPath) {
   $pgRestorePath = Get-PgRestoreCommand
   if ($pgRestorePath) {
-    Write-Info "Validating database.dump with pg_restore --list"
-    & $pgRestorePath --list "$dumpPath" | Out-Null
+    Write-Info "Reading every archive entry with pg_restore"
+    & $pgRestorePath --exit-on-error --file NUL $dumpPath
+    if ($LASTEXITCODE -ne 0) { throw 'pg_restore archive verification failed.' }
     Write-Info "OK: database.dump passed pg_restore validation"
   } else {
-    Write-Info "pg_restore not found; skipped deep dump validation"
+    throw 'pg_restore is required to verify the database archive.'
   }
 }
 

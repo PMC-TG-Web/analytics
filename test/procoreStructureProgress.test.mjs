@@ -138,6 +138,8 @@ test('daytime catch-up is bounded, follows Actuals and estimates, and yields to 
         method: 'POST', headers: { 'x-sync-secret': 'test-secret' }, body: JSON.stringify({ mode }),
       });
       const result = await (await worker(request(''))).json();
+      assert.equal(result.reconciliationCatchUp.length, outcome.deferred ? 0 : 1);
+      if (!outcome.deferred) assert.ok(calls.indexOf('reconcile') > calls.indexOf('structure'));
       assert.equal(result.structureCatchUp.length, outcome.pending || outcome.completed ? 5 : 1);
       assert.ok(calls.indexOf('/api/cron/actuals') < calls.indexOf('structure'));
       assert.ok(calls.indexOf('estimates') < calls.indexOf('structure'));
@@ -242,6 +244,28 @@ test('potential order cursors tolerate reordered source pages and restart on a c
   assert.deepEqual(last.ids, ['1', '2', '3', '4', '5']);
   const restarted = changeOrderSnapshots.changeOrderChunk([...records, { id: '0' }], first.next);
   assert.deepEqual(restarted.records.map(r => r.id), ['0', '1', '2', '3']);
+});
+
+test('a purchase order group persists its cursor across errors and advances only after the last group', async () => {
+  const cursor = 'b'.repeat(64) + ':4';
+  const start = routeHarness(async (_url, init) => {
+    assert.equal(JSON.parse(init.body).chunkPurchaseOrders, true);
+    return Response.json({ success: true, nextPurchaseOrderCursor: cursor });
+  });
+  assert.equal((await start.run()).pending, true);
+  const partial = start.calls.checkpoints[0];
+  assert.deepEqual(partial.structureProgress.steps, []);
+  const retry = routeHarness(async (_url, init) => {
+    assert.equal(JSON.parse(init.body).purchaseOrderCursor, cursor);
+    throw new Error('timeout');
+  }, partial);
+  assert.equal((await retry.run()).success, false);
+  const failed = retry.calls.finished[0].result;
+  assert.equal(failed.structureProgress.purchaseOrderCursor, cursor);
+  const finish = routeHarness(async () => Response.json({ success: true, nextPurchaseOrderCursor: null }), failed);
+  assert.equal((await finish.run()).pending, true);
+  assert.equal(finish.calls.checkpoints[0].structureProgress.steps.length, 1);
+  assert.equal(finish.calls.checkpoints[0].structureProgress.purchaseOrderCursor, undefined);
 });
 
 test('background worker gives pending stages their bounded continuation budget', async t => {

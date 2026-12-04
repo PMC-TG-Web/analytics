@@ -64,8 +64,9 @@ $verifyCmdLine = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$ver
 $verifyWrapper = "@echo off`r`n$verifyCmdLine`r`n"
 Set-Content -LiteralPath $verifyWrapperPath -Value $verifyWrapper -Encoding ASCII
 
-$backupTaskCommand = '"' + $backupWrapperPath + '"'
-$verifyTaskCommand = '"' + $verifyWrapperPath + '"'
+$hiddenLauncher = Join-Path $PSScriptRoot 'run-scheduled.vbs'
+$backupTaskCommand = 'wscript.exe //B //Nologo "' + $hiddenLauncher + '" backup'
+$verifyTaskCommand = 'wscript.exe //B //Nologo "' + $hiddenLauncher + '" verify'
 
 Write-Info "Registering nightly backup task: $BackupTaskName"
 Write-Info "  Schedule: daily at $BackupStartTime"

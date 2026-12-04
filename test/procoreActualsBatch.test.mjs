@@ -38,11 +38,13 @@ test('worker drains the recommended backlog batch while retaining reconciliation
       { mode: '', limited: true, expected: 1 },
     ]) {
       let calls = 0;
-      const fetchMock = t.mock.method(globalThis, 'fetch', async url => {
+      let historyCalls = 0;
+      const fetchMock = t.mock.method(globalThis, 'fetch', async (url, init) => {
         if (new URL(url).pathname !== '/api/cron/actuals') {
           return Response.json({ success: true, skipped: true, reason: 'no_project_due' });
         }
-        calls += 1;
+        if (scenario.mode !== 'reconcile' && JSON.parse(init.body).mode === 'reconcile') historyCalls++;
+        else calls++;
         if (scenario.limited) return Response.json({ success: true, deferred: true,
           rateLimitUntil: new Date(Date.now() + 120_000).toISOString() });
         return Response.json({ success: true, completed: true,
@@ -53,6 +55,7 @@ test('worker drains the recommended backlog batch while retaining reconciliation
         body: JSON.stringify({ mode: scenario.mode }),
       }));
       assert.equal(calls, scenario.expected);
+      assert.equal(historyCalls, !scenario.mode && !scenario.limited ? 2 : 0);
       fetchMock.mock.restore();
     }
   } finally {

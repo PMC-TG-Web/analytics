@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import * as snapshot from '../src/lib/procorePurchaseOrderSnapshot.ts';
+import { orderRosterChunk } from '../src/lib/procoreChangeOrderSnapshot.ts';
 
 test('PO snapshots retain distinct source IDs even when the replacement reuses a number', async () => {
   const pages = [[{ id: 'new-1', number: 'PO-001' }, { id: 'new-2', number: 'PO-001' }], [{ id: 'other' }]];
@@ -55,14 +56,15 @@ function setup({ roster = [{ id: 'current-po' }], detailError, detailPage, skipp
     '@/lib/commitmentsAggMv': { refreshCommitmentsAggMaterializedView: async () => { refreshes++; } },
     '@/lib/procoreSyncRequestCookies': { readProcoreSyncCookieValues: async () => ({}) },
     '@/lib/procorePurchaseOrderSnapshot': snapshot,
+    '@/lib/procoreChangeOrderSnapshot': { orderRosterChunk },
   };
   const module = { exports: {} };
   new Function('require', 'module', 'exports', compiled)(id => { assert.ok(id in mocks, id); return mocks[id]; }, module, module.exports);
   return {
     retired, saved, endpoints, refreshes: () => refreshes,
-    run: async () => {
+    run: async (chunk = {}) => {
       const response = await module.exports.POST(new Request('http://localhost/api/procore/sync/purchase-order-line-item-details', {
-        method: 'POST', body: JSON.stringify({ companyId: 'company', projectIds: ['project'], persist, persistUnpackedFields: false }),
+        method: 'POST', body: JSON.stringify({ companyId: 'company', projectIds: ['project'], persist, persistUnpackedFields: false, ...chunk }),
       }));
       return response.json();
     },
@@ -91,6 +93,18 @@ test('a successful empty roster retires removed POs and refreshes summaries', as
   assert.deepEqual(route.retired[0].where.procoreId.notIn, []);
   assert.equal(route.saved.length, 0);
   assert.equal(route.refreshes(), 1);
+});
+
+test('purchase order continuations publish four orders and retire from the entire final roster', async () => {
+  const roster = ['1', '2', '3', '4', '5'].map(id => ({ id }));
+  const route = setup({ roster });
+  const first = await route.run({ chunkPurchaseOrders: true });
+  assert.equal(route.saved.length, 4);
+  assert.equal(route.retired.length, 0);
+  const second = await route.run({ chunkPurchaseOrders: true, purchaseOrderCursor: first.nextPurchaseOrderCursor });
+  assert.equal(second.nextPurchaseOrderCursor, null);
+  assert.equal(route.saved.length, 5);
+  assert.deepEqual(route.retired[0].where.procoreId.notIn, roster.map(row => row.id));
 });
 
 test('the service publishes line snapshots only after the pinned detail resource returns an empty page', async () => {

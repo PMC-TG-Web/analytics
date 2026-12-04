@@ -43,6 +43,7 @@ const handler = async (request: Request) => {
   let projectAttempts = 0;
   let workerBusyRetries = 0;
   let cooldownWaits = 0;
+  let sharedWorkerAvailable = true;
   while (projectAttempts < maxProjects && Date.now() < deadline) {
     const response = await fetch(`${baseUrl}/api/cron/actuals`, {
       method: "POST",
@@ -65,16 +66,19 @@ const handler = async (request: Request) => {
     if (plan.action === "wait") {
       if (plan.reason === "worker_busy") {
         workerBusyRetries += 1;
-        if (workerBusyRetries >= MAX_WORKER_BUSY_RETRIES) break;
+        if (workerBusyRetries >= MAX_WORKER_BUSY_RETRIES) { sharedWorkerAvailable = false; break; }
       } else {
         cooldownWaits += 1;
-        if (cooldownWaits >= MAX_COOLDOWN_WAITS) break;
+        if (cooldownWaits >= MAX_COOLDOWN_WAITS) { sharedWorkerAvailable = false; break; }
       }
       console.log(JSON.stringify({ event: "actuals-sync-background-wait", reason: plan.reason, waitMs: plan.waitMs }));
       await wait(plan.waitMs);
       continue;
     }
-    if (plan.action === "stop") break;
+    if (plan.action === "stop") {
+      sharedWorkerAvailable = plan.reason !== "rate_limit_cooldown" && plan.reason !== "deadline";
+      break;
+    }
     workerBusyRetries = 0;
     projectAttempts += 1;
     if (!reconciliation) {
@@ -86,7 +90,7 @@ const handler = async (request: Request) => {
     if (!response.ok || result?.success === false) continue;
   }
 
-  secondaryWork: if (!reconciliation && Date.now() < deadline) {
+  secondaryWork: if (!reconciliation && sharedWorkerAvailable && Date.now() < deadline) {
     let headerPlan = procoreWorkerRetryPlan(null);
     for (let attempt = 0; attempt < MAX_COOLDOWN_WAITS && Date.now() < deadline; attempt += 1) {
       const headerResponse = await fetch(`${baseUrl}/api/cron/nightly-structure`, {

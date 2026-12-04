@@ -22,6 +22,7 @@ type Report = {
   cleanupCount: number;
   contractor: string;
   qboCustomerId: string;
+  aiaFolders?: string[];
   forecasts?: { editable: ForecastRow[]; partial: ForecastRow[] };
   forecastResult?: { manualZeros: number; alreadyZero: number; requestedBy: string; sourceRevision: number };
 };
@@ -201,6 +202,9 @@ function Review({ job, reload }: { job: Project; reload: () => void }) {
           <p role="alert" className="mt-2 text-red-800">
             {run.error}
           </p>
+        )}
+        {!!report?.aiaFolders?.length && (
+          <p className="mt-2 text-sm"><strong>Billing folders in this report</strong> {report.aiaFolders.join(' · ')}</p>
         )}
         {run?.state === 'partial' && report && (
           <div className="mt-3 text-sm" role="status">

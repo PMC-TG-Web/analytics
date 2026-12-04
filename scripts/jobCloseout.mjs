@@ -9,7 +9,7 @@ import dotenv from 'dotenv';
 import { PrismaClient } from '@prisma/client';
 import { buildCloseout } from '../src/lib/jobCloseout.mjs';
 import { changeCloseout, closeoutQueue, discoverCloseouts } from '../src/lib/jobCloseoutStore.mjs';
-import { readAia, locateAiaFolder } from './lib/jobCloseoutAia.mjs';
+import { readProjectAia, locateAiaFolder } from './lib/jobCloseoutAia.mjs';
 import { readProcore, syncCloseoutProjectTeam, zeroProcoreForecast } from './lib/jobCloseoutProcore.mjs';
 import { ForecastChanged } from './lib/jobCloseoutForecast.mjs';
 
@@ -62,7 +62,7 @@ async function prepare(review, folder) {
       folder ||
       config.folder ||
       (await locateAiaFolder(aiaRoot, project.customer, review.projectName, review.projectNumber));
-    aia = await readAia(aiaRoot, folder);
+    aia = await readProjectAia(aiaRoot, folder, config);
   } catch {
     aia = {
       apps: [],
@@ -105,6 +105,7 @@ async function prepare(review, folder) {
       qboCustomerId: customer,
       contractor: project.customer,
       folder,
+      ...(aia.folders ? { aiaFolders: aia.folders } : {}),
       asOf: new Date().toISOString(),
     },
   };

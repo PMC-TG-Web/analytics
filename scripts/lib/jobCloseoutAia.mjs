@@ -158,3 +158,30 @@ export async function readAia(root, folder) {
     );
   return { apps, issues, complete: !issues.length, schedule: apps.at(-1)?.schedule ?? [] };
 }
+
+export async function readProjectAia(root, primary, config = {}) {
+  if (!primary || !config.folder || path.relative(path.resolve(root, primary), path.resolve(root, config.folder)) ||
+      !config.additionalFolders?.length) return readAia(root, primary);
+  if (!Array.isArray(config.additionalFolders)) throw Error('Invalid additional AIA folders.');
+  const folders = [], apps = [], schedule = [], issues = [], visited = new Set();
+  const base = await realpath(root);
+  for (const folder of [primary, ...config.additionalFolders]) {
+    try {
+      if (typeof folder !== 'string' || path.isAbsolute(folder) || folder.split(/[\\/]/).includes('..'))
+        throw Error('Invalid project folder.');
+      const dir = await realpath(path.resolve(base, folder));
+      if (!contained(base, dir)) throw Error('Outside AIA Documents.');
+      const key = process.platform === 'win32' ? dir.toLowerCase() : dir;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      const series = await readAia(base, folder);
+      folders.push(folder);
+      for (const app of series.apps) apps.push({ ...app, file: path.join(folder, app.file) });
+      for (const row of series.schedule) schedule.push({ ...row, description: folder + ' · ' + row.description });
+      for (const issue of series.issues) issues.push(folder + ' · ' + issue);
+    } catch {
+      issues.push(folder + ' · Could not read this project folder under AIA Documents.');
+    }
+  }
+  return { apps, schedule, issues, complete: !issues.length, folders };
+}

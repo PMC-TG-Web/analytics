@@ -6,8 +6,38 @@ import path from 'node:path';
 import XLSX from 'xlsx';
 import { budgetReview, buildCloseout, compareApplications, compareBills } from '../src/lib/jobCloseout.mjs';
 import { changeCloseout, closeoutFolder, CloseoutFolderError, closeoutQueue } from '../src/lib/jobCloseoutStore.mjs';
-import { readAia, readApplication } from '../scripts/lib/jobCloseoutAia.mjs';
+import { readAia, readApplication, readProjectAia } from '../scripts/lib/jobCloseoutAia.mjs';
 import { apiPagePermissions } from '../src/lib/independentPagePermissions.js';
+
+test('project AIA folders retain separate sequences, shared invoice matching and source evidence', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'closeout-series-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const config = { folder: 'Main', additionalFolders: ['TM', './Main'] };
+  async function save(folder, file, amount) {
+    const book = XLSX.utils.book_new(), sheet = XLSX.utils.aoa_to_sheet([]);
+    for (const [cell, value] of Object.entries({ V2: 1, V3: 46100, B31: 'Current Payment Due', I31: amount }))
+      XLSX.utils.sheet_add_aoa(sheet, [[value]], { origin: cell });
+    XLSX.utils.book_append_sheet(book, sheet, 'Application for Payment');
+    await writeFile(path.join(root, folder, file), XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }));
+  }
+  for (const folder of ['Main', 'TM']) await mkdir(path.join(root, folder));
+  await save('Main', 'application.xlsx', 5);
+  await save('TM', 'application.xlsx', 7);
+  const both = await readProjectAia(root, 'Main', config);
+  assert.equal(both.complete, true);
+  assert.deepEqual(both.folders, ['Main', 'TM']);
+  assert.deepEqual(both.apps.map(a => a.file), ['Main', 'TM'].map(f => path.join(f, 'application.xlsx')));
+  const bills = both.apps.map(a => ({ number: a.file, date: a.date, amount: a.amount }));
+  assert.equal(compareApplications(both.apps, bills).issues.length, 0);
+  assert.equal((await readProjectAia(root, 'TM', config)).apps.length, 1);
+  await save('TM', 'revision.xlsx', 7);
+  const issue = await readProjectAia(root, 'Main', config);
+  assert.equal(issue.complete, false);
+  assert.ok(issue.issues.some(s => s.startsWith('TM') && s.includes('Duplicate application')));
+  const unavailable = await readProjectAia(root, 'Main', { folder: 'Main', additionalFolders: ['missing'] });
+  assert.equal(unavailable.apps.length, 1);
+  assert.equal(unavailable.complete, false);
+});
 import { resolvePermissionForPath } from '../src/lib/permissionRoutes.js';
 
 test('closeout cards use the shared office mark and keep PM review order within each group', async () => {

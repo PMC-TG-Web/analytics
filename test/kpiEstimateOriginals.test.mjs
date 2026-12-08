@@ -5,6 +5,19 @@ import { parseConfirmedEstimateOriginals, mergeConfirmedEstimateOriginals, confi
 const row = { companyId: '1', bidBoardId: '2', proposalId: '3', confirmedAt: '2026-11-03T12:00:00Z', confirmedBy: 'owner@example.test' };
 const parse = originals => parseConfirmedEstimateOriginals(JSON.stringify({ version: 1, originals }));
 
+test('pre-cutover observations validate the revision identity, date and amounts and survive repeat saves', () => {
+  const rebid = { proposalId: '4', observedOn: '2026-09-16', hours: 0, sales: 123.45 };
+  const confirmed = parse([{ ...row, preCutoverRebid: rebid }]);
+  assert.deepEqual(mergeConfirmedEstimateOriginals(parse([row]), confirmed), confirmed);
+  assert.deepEqual(mergeConfirmedEstimateOriginals(confirmed, parse([row])), confirmed);
+  assert.deepEqual(mergeConfirmedEstimateOriginals(confirmed, confirmed), confirmed);
+  assert.throws(() => mergeConfirmedEstimateOriginals(confirmed, parse([{ ...row, preCutoverRebid: { ...rebid, sales: 4 } }])), /different confirmed pre-cutover/);
+  for (const change of [{ proposalId: '3' }, { proposalId: 'name' }, { observedOn: '2026-10-01' }, { observedOn: '2026-02-30' },
+    { hours: null }, { hours: -1 }, { sales: 12.345 }]) {
+    assert.throws(() => parse([{ ...row, preCutoverRebid: { ...rebid, ...change } }]), /Invalid confirmed pre-cutover/);
+  }
+});
+
 test('confirmed originals require exact source IDs and an audit, with one original per company/bid', () => {
   assert.deepEqual(parseConfirmedEstimateOriginals(null), { version: 1, originals: [] });
   assert.deepEqual(parse([row]).originals, [row]);

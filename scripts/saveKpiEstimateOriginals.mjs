@@ -29,6 +29,15 @@ try {
       if (source?.payload?.type !== 'ESTIMATE' || source.payload.is_procore_bid_form_alternate === true) {
         throw new Error(`Confirmed proposal is not a saved non-alternate estimate: ${row.companyId}:${row.bidBoardId}:${row.proposalId}`);
       }
+      if (row.preCutoverRebid) {
+        const rebid = await tx.procoreEstimateProposal.findFirst({
+          where: { companyId: row.companyId, bidBoardProjectId: row.bidBoardId, proposalId: row.preCutoverRebid.proposalId },
+          select: { payload: true },
+        });
+        if (rebid?.payload?.type !== 'ESTIMATE' || rebid.payload.is_procore_bid_form_alternate === true) {
+          throw new Error('The verified historical rebid must be a saved non-alternate estimate on the same bid.');
+        }
+      }
     }
     const where = { name: KPI_ESTIMATE_ORIGINALS_KEY };
     const existing = await tx.estimatingConstant.findUnique({ where });

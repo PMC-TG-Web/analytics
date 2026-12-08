@@ -4,11 +4,11 @@ import {
 } from './kpiWinRate.ts';
 import { calculateEstimateRevisions, estimateRevisionDate, type EstimateRevisionEvent } from './kpiEstimateRevisions.ts';
 import type { LegacyEstimateSnapshot } from './kpiLegacyEstimateLedger.ts';
-import { confirmedEstimateOriginalId, type ConfirmedEstimateOriginal } from './kpiEstimateOriginals.ts';
+import { KPI_ESTIMATE_PROCESS_START, type ConfirmedEstimateOriginal } from './kpiEstimateOriginals.ts';
 
 // Earlier KPI actuals remain saved history. Older versions are still needed to
 // measure rebids after this cutover without recounting the original estimate.
-export const KPI_ESTIMATE_PROCESS_START = '2026-10-01';
+export { KPI_ESTIMATE_PROCESS_START };
 
 export type EstimatePreviewBid = WinRateBid & { procoreProjectId?: string | null };
 export type EstimatePreviewValue = {
@@ -158,8 +158,9 @@ export function calculateEstimatePreview(
     const sourceBoards = new Set(current.map(source => source.bidBoardId));
     const versions = proposals.filter(proposal => sourceBoards.has(proposal.bidBoardId) && proposal.type === 'ESTIMATE')
       .sort((a, b) => a.bidBoardId.localeCompare(b.bidBoardId) || a.name.localeCompare(b.name) || a.proposalId.localeCompare(b.proposalId));
+    const confirmation = selected && confirmedOriginals.find(row => row.companyId === KPI_CURRENT_COMPANY && row.bidBoardId === selected.bidBoardId);
     const revision = selected ? calculateEstimateRevisions(group.createdDate.slice(0, 10), versions.filter(version => version.bidBoardId === selected.bidBoardId),
-      confirmedEstimateOriginalId(confirmedOriginals, KPI_CURRENT_COMPANY, selected.bidBoardId)) : null;
+      confirmation?.proposalId, confirmation?.preCutoverRebid) : null;
     const events = revision?.events ?? [{ date: group.createdDate.slice(0, 10), kind: 'initial' as const, hours: null, sales: null, previous: null, revised: null }];
     const postCutoverEvidence = versions.some(version => version.primary && (estimateRevisionDate(version.updatedAt) ?? '') >= KPI_ESTIMATE_PROCESS_START);
     if (group.createdDate < KPI_ESTIMATE_PROCESS_START && !events.some(event => event.date >= KPI_ESTIMATE_PROCESS_START) && !(versions.length > 1 && postCutoverEvidence)) continue;

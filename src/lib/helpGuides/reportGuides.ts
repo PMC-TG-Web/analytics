@@ -198,7 +198,7 @@ export const reportGuides = [
     ],
   }),
   defineGuide('kpi', {
-    updated: '2026-11-12',
+    updated: '2026-12-08',
     purpose: 'KPI stands for key performance indicators. This page shows the company’s results month by month against its goals: work bid, work sold, work planned, revenue, labor hours, profit and lead time. Each table measures something different, so read the table title and the row name before comparing two numbers. The page is mainly for reading; goals and typed-in figures are kept on the **Manage** page.',
     steps: [
       { title: 'Choose the year', body: [
@@ -247,6 +247,7 @@ export const reportGuides = [
       ['Bid Subm. / Bids Submitted', 'Dollars of estimates bid. Each project counts once, even when it was quoted to several customers, in the month the project was created in Bid Board (its Created Date). A project counts once its status is Estimated, Bid Submitted, Accepted, In Progress or Complete. A project still in Estimating is left out until its status changes.'],
       ['Actual Hours in Estimates by Month', 'Estimated labor hours for the same bids, including Project Management hours.'],
       ['Months before October 2026', 'In **Estimates by Month**, January to September 2026 show saved figures. From October 2026 the figures are calculated. To correct a saved month, select a single year and double-click the cell.'],
+      ['Verified pre-October rebid', 'If archived records show the revised hours and dollars were already in place before October 1, 2026, a later update to the same estimate counts only a subsequent change. Estimate version details show when the historical amount was verified.'],
       ['Rebids', 'When a project gets a newer estimate in a later month, the original amount stays in the Created Date month. Only the change, the current primary estimate minus the original, is added to or subtracted from the month the primary estimate was last updated. If every estimate version was last updated within the Created Date month, the primary estimate is counted once in that month and nothing more.'],
       ['Which estimate is the original', 'Checked in this order: an original the owner has confirmed; an estimate named Original Estimate, Base Estimate or Baseline Estimate; the earliest-created estimate, when Procore supplies creation dates; otherwise the only estimate without #2, #3 or a higher number in its name. Alternates and change orders are never used. If none of these picks exactly one estimate, the project is named under **Missing information** and adds nothing until that is settled.'],
       ['View estimate calculations', 'Opens the detail for October 2026 onward: a month-by-month table, the projects behind a selected amount, **Missing information** for projects that could not be calculated, and **Estimate version details** showing each estimate version and which one was used as the original.'],

@@ -9,6 +9,31 @@ const bid = (id, status = 'BID_SUBMITTED', extra = {}) => ({ companyId: company,
 const value = (id, extra = {}) => ({ bidBoardId: id, selectedProposalId: `p${id}`, hours: 1100, sales: 100000, customFields: { estimateLineCount: 10 }, ...extra });
 const proposal = (id, extra = {}) => ({ bidBoardId: id, proposalId: `p${id}`, name: 'Original', type: 'ESTIMATE', primary: true, order: 1, updatedAt: '2026-10-05T12:00:00Z', hours: 1100, sales: 100000, ...extra });
 const policy = { groups: [], excludedSources: [] };
+
+test('verified September revision on a completed bid stays out of November after a metadata refresh', () => {
+  const boards = [bid('7', 'COMPLETE', { payload: { created_on: '2026-06-01' } })];
+  const original = proposal('7', { proposalId: '8', primary: false, hours: 100, sales: 1000 });
+  const revised = proposal('7', { proposalId: '9', updatedAt: '2026-11-30T12:00:00Z', hours: 110, sales: 1500.004 });
+  const confirmation = { companyId: company, bidBoardId: '7', proposalId: '8',
+    preCutoverRebid: { proposalId: '9', observedOn: '2026-09-16', hours: 110, sales: 1500 } };
+  const report = (versions, confirmed = confirmation) => calculateEstimatePreview(boards, [value('7')], versions, policy, [], new Date('2026-12-08'), [], [confirmed]);
+  const unchanged = report([original, revised]);
+  assert.deepEqual(unchanged.months, {});
+  assert.deepEqual(unchanged.projects[0].issues, []);
+  assert.deepEqual(unchanged.projects[0].events.map(e => [e.date, e.hours, e.sales]), [
+    ['2026-06-01', 100, 1000], ['2026-09-16', 10, 500],
+  ]);
+  assert.equal(unchanged.projects[0].events[1].observedOn, '2026-09-16');
+  for (const versions of [
+    [original, { ...revised, hours: 105, sales: 1400 }],
+    [original, { ...revised, primary: false }, { ...revised, proposalId: '10', hours: 105, sales: 1400 }],
+  ]) {
+    assert.deepEqual(report(versions).months['2026-11'], { count: 1, rebids: 1, hours: -5, sales: -100, missingHours: 0, missingSales: 0 });
+  }
+  assert.equal(report([original, { ...revised, hours: null }]).months['2026-11'].missingHours, 1);
+  assert.match(report([original, revised], { ...confirmation, bidBoardId: 'other' }).projects[0].issues.join(' '), /unique first/);
+  assert.match(report([original, revised], { ...confirmation, preCutoverRebid: { ...confirmation.preCutoverRebid, proposalId: 'missing' } }).projects[0].issues.join(' '), /confirmed pre-cutover/);
+});
 const run = (bids, values, proposals = null, rules = policy, canonical = []) => calculateEstimatePreview(bids, values, proposals ?? values.filter(v => v.selectedProposalId).map(v => proposal(v.bidBoardId, { hours: v.customFields.estimateLineCount > 0 ? v.hours : null, sales: v.sales })), rules, canonical, new Date('2026-11-02T12:00:00Z'));
 
 test('current qualifying statuses share Created Date months for dollars and full hours, including completed short jobs', () => {

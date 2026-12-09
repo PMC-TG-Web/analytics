@@ -93,6 +93,25 @@ test('unmatched descriptions use their own positive PO price when the catalog co
  assert.equal(logic.purchasePriceFallback({...s,catalogItemId:'123'},prices,new Map(),undefined,'1','2'),null);
  assert.equal(logic.purchasePriceFallback({...s,description:price.name},prices,new Map(),undefined,'1','2'),null);
 });
+test('a unique unpriced catalog match uses its PO rate and the matched item as code evidence', () => {
+  const po = { ...source, description: 'CO2 - Stamp Rental', procoreId: '10', unitCost: 160, uom: 'ea' };
+  const rental = { ...price, name: 'Stamp Rental', costCode: po.costCode, unitCost: null };
+  const other = { ...rental, itemId: '100', name: 'Release agent', unitCost: '25' };
+  const fallback = (line, items, mapping) => logic.purchasePriceFallback(line, items, new Map(), mapping, '1', '2');
+  for (const unitCost of [null, '0']) {
+    const result = fallback(po, [other, { ...rental, unitCost }]);
+    assert.equal(result.unitCost, 160);
+    assert.equal(result.evidence.unitCost, '160');
+    assert.equal(result.evidence.uom, po.uom);
+    assert.equal(result.evidence.catalogCodeItemId, rental.itemId);
+  }
+  for (const unitCost of [null, 0, -1]) assert.equal(fallback({ ...po, unitCost }, [rental]), null);
+  assert.equal(fallback(po, [{ ...rental, unitCost: '120' }]), null);
+  assert.equal(fallback(po, [rental, { ...rental, itemId: '124' }]), null);
+  assert.equal(fallback(po, [{ ...rental, costCode: '99-999-99-99' }]), null);
+  assert.equal(fallback({ ...po, catalogItemId: rental.itemId }, [rental]), null);
+  assert.equal(fallback(po, [rental], saved()), null);
+});
 test('saved catalog IDs keep 5 and 55 gallon prices distinct through renames and price changes', () => {
  const source={description:'L&M Curing Compound',costCode:'03-150-10-85',costType:'Materials',uom:'ea'};
  const five={...price,itemId:'5',name:'L&M Curing Compound',description:'5 gal',costCode:source.costCode,unitCost:'100'};

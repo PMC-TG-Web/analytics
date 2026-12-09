@@ -68,7 +68,8 @@ export function matchCatalogPrice(item: { description: string | null; costCode?:
   else matches = matches.filter(p => p.costCode === code && (catalogMatchName(p.name) === catalogMatchName(name)
     || (!!p.description?.trim() && catalogMatchName(p.description) === catalogMatchName(name))
     || (aliases.get(p.itemId)?.costCode === code && catalogMatchName(aliases.get(p.itemId)!.itemName) === catalogMatchName(name))));
-  const fail = (reason: string) => ({ unitCost: null, evidence: null, issue: `${name}: ${reason}` });
+  const fail = (reason: string, status: 'unmatched' | 'unpriced' | 'review' = 'review', matchedItem?: CatalogPrice) =>
+    ({ status, matchedItem, unitCost: null, evidence: null, issue: `${name}: ${reason}` });
   let matchedAcrossCodes = false;
   if (!matches.length && !item.catalogItemId) {
     const otherCodes = prices.filter(p => p.costCode !== code && labor === (p.type === 'LABOR')
@@ -81,12 +82,13 @@ export function matchCatalogPrice(item: { description: string | null; costCode?:
       matchedAcrossCodes = true;
     }
   }
-  if (matches.length !== 1) return fail(matches.length ? 'multiple Cost Catalog items match; a unique catalog item is required.' : 'no matching current Cost Catalog item. Check the catalog item name and cost code.');
+  if (!matches.length) return fail('no matching current Cost Catalog item. Check the catalog item name and cost code.', 'unmatched');
+  if (matches.length > 1) return fail('multiple Cost Catalog items match; a unique catalog item is required.');
   const found = matches[0];
   if (!matchedAcrossCodes && found.costCode !== code) return fail('the linked Cost Catalog item has a different cost code.');
 
   const unitCost = labor ? found.laborRate : found.unitCost;
-  if (!unitCost) return fail('the Cost Catalog item needs a positive current unit cost.');
+  if (!unitCost || !Number.isFinite(Number(unitCost)) || Number(unitCost) <= 0) return fail('the Cost Catalog item needs a positive current unit cost.', 'unpriced', found);
   const evidence: CatalogPriceEvidence = { itemId: found.itemId, catalogId: found.catalogId, name: found.name, unitCost, uom: found.uom };
-  return { unitCost: Number(unitCost), evidence, issue: null };
+  return { status: 'priced' as const, unitCost: Number(unitCost), evidence, issue: null };
 }

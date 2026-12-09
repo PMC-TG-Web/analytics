@@ -25,7 +25,7 @@ export function mappedCatalogPrice(source: CatalogMappingSource, items: CatalogP
   if (!mapping?.catalogItemId) {
     const exact = matchCatalogPrice(source, items, aliases);
     // Explicit identities and named matches retain their existing validation.
-    if (!allowCodeFallback || source.catalogItemId || !exact.issue?.includes('no matching current Cost Catalog item')) return exact;
+    if (!allowCodeFallback || source.catalogItemId || exact.status !== 'unmatched') return exact;
     const code = (source.costCode || '').trim().replace(/\.[A-Z]+$/i, '');
     const labor = /^(labor|l)$/i.test(source.costType || '');
     const candidates = items.filter(item => item.costCode === code && (item.type === 'LABOR') === labor);
@@ -50,13 +50,18 @@ export function mappedCatalogPrice(source: CatalogMappingSource, items: CatalogP
 
 export type PurchasePriceEvidence = { companyId: string; projectId: string; lineKey: string; costCode: string; uom: string; unitCost: string; catalogCodeItemId: string; catalogId: string };
 export function purchasePriceFallback(source: CatalogMappingSource & { procoreId: string | null; unitCost: number | null }, items: CatalogPrice[], aliases: Map<string, { itemName: string; costCode: string }>, mapping: SavedCatalogMapping | undefined, companyId: string, projectId: string) {
- if (mapping?.catalogItemId || source.catalogItemId || !source.procoreId || !source.uom) return null;
- const exact=matchCatalogPrice(source,items,aliases);
- if (!exact.issue?.includes('no matching current Cost Catalog item')) return null;
- const code=(source.costCode || '').trim().replace(/\.[A-Z]+$/i,'');
- const found=items.filter(i=>i.costCode===code).sort((a,b)=>a.itemId.localeCompare(b.itemId))[0];
- if (!found) return null;
- const rate=String(source.unitCost ?? '');
- if (!/^\d{1,10}(\.\d{1,8})?$/.test(rate) || Number(rate)<=0) return null;
- return {unitCost:Number(rate),evidence:{companyId,projectId,lineKey:source.procoreId,costCode:code,uom:source.uom,unitCost:rate,catalogCodeItemId:found.itemId,catalogId:found.catalogId} satisfies PurchasePriceEvidence};
+  if (mapping?.catalogItemId || source.catalogItemId || !source.procoreId || !source.uom?.trim()) return null;
+  const rate = String(source.unitCost ?? '');
+  if (!/^\d{1,10}(\.\d{1,8})?$/.test(rate) || Number(rate) <= 0) return null;
+
+  const exact = matchCatalogPrice(source, items, aliases);
+  if (exact.status !== 'unmatched' && exact.status !== 'unpriced') return null;
+  const code = (source.costCode || '').trim().replace(/\.[A-Z]+$/i, '');
+  const codeItem = exact.matchedItem ?? items.filter(item => item.costCode === code).sort((a, b) => a.itemId.localeCompare(b.itemId))[0];
+  if (!codeItem || codeItem.costCode !== code) return null;
+  const evidence: PurchasePriceEvidence = {
+    companyId, projectId, lineKey: source.procoreId, costCode: code, uom: source.uom,
+    unitCost: rate, catalogCodeItemId: codeItem.itemId, catalogId: codeItem.catalogId,
+  };
+  return { unitCost: Number(rate), evidence };
 }

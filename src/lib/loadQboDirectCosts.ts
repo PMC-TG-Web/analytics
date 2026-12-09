@@ -102,7 +102,7 @@ export async function loadQboDirectCosts(companyId: string, projectId: string, m
     timecardsNotIncluded: { count: labor.rows.filter(r => r.unitCost === null).reduce((n, r) => n + r.sourceLogs.length, 0), hours: Number(labor.unpricedHours) },
     sourceLogCount: logs.length,
     latestSourceUpdate: logs.length ? new Date(Math.max(...logs.map(l => l.updatedAt.getTime()))).toISOString() : null,
-    notes: ['Uses approved productivity logs and non-deleted timecards, including timecards whose source has no approval status.', 'Food uses the entered monthly total once; Food daily-log quantities and PO prices are not multiplied. Project Management labor hours use the fixed $55 hourly rate. Other costs use the current synchronized company Cost Catalog. Missing or ambiguous catalog matches block posting.', 'Negative category offsets are not included.'],
+    notes: ['Uses approved productivity logs and non-deleted timecards, including timecards whose source has no approval status.', 'Food uses the entered monthly total once. Project Management labor hours use the fixed $55 hourly rate. Automatic PO pricing uses the positive PO unit price when the catalog contains the cost code and the item is unmatched or its single same-code match has no price. Ambiguous matches need review.', 'Negative category offsets are not included.'],
   };
 }
 

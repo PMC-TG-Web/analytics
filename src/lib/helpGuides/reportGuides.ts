@@ -370,8 +370,8 @@ export const reportGuides = [
     ],
   }),
   defineGuide('qbo-direct-costs', {
-    updated: '2026-11-12',
-    purpose: 'QBO Direct Costs (the page is titled **Direct cost bills**) turns each project’s monthly field costs from Procore into one QuickBooks Online (QBO) bill per project per month. Costs come from approved productivity logs, labor hours and an entered Food total, priced from the Procore Cost Catalog. Unlike the read-only QBO P&L report, this page writes to QuickBooks: **Create bill in QBO** and **Update bill in QBO** save a real bill.',
+    updated: '2026-12-09',
+    purpose: 'QBO Direct Costs (the page is titled **Direct cost bills**) turns each project’s monthly field costs from Procore into one QuickBooks Online (QBO) bill per project per month. The bill combines approved productivity logs, labor hours and the Food total you enter. Unlike the read-only QBO P&L report, this page writes to QuickBooks: **Create bill in QBO** and **Update bill in QBO** save a real bill.',
     steps: [
       { title: 'Choose the month and find a project', body: [
         'Set **Month**. The **Project bills** table lists each project with its **Bill status**, **Monthly cost**, **Change since saved** and **Labor hours**.',
@@ -388,7 +388,7 @@ export const reportGuides = [
       ] },
       { title: 'Fix anything that blocks the bill', body: [
         'Items listed under **Resolve these items before saving the bill** must be fixed first. Many are links that open the daily log or purchase order in Procore.',
-        '**Confirm pricing source**: choose which Cost Catalog item supplies the price for a line that could not be matched.',
+        'Use **Confirm pricing source** when the bill needs you to choose a catalog price. Open **View / change all** to see which lines use the PO price.',
         '**Set up QBO project**: match the project to its QuickBooks customer / project and set up the QuickBooks products the bill needs.',
         '**Food ledger**: add each Food expense with **Add Food expense**. The bill uses the month total once.',
         '**Project line settings**: skip automatic updates for a line, or give it a project-specific unit price.',
@@ -407,7 +407,8 @@ export const reportGuides = [
     data: [
       'Quantities come from approved Procore productivity logs, and labor hours from Procore timecards, as already synchronized. Unapproved logs, Billing File logs, zero-quantity entries and subcontractor labor lines are left out.',
       'Also left out, as listed at the top of the page: concrete materials, Shop Drawings vendor charges, Boom lift rental, Telebelts and certain other pumping items. Enter Boom lift rental and Telebelt charges in QuickBooks yourself.',
-      'Prices come from the Procore Cost Catalog. Project Management labor is priced at $55 per hour. Food uses the monthly total you enter, once.',
+      'A PO line keeps its description, cost code and unit. Automatic pricing uses the current catalog price when available. If the catalog recognizes the code and either has no matching item or has one same-code match with no price, the bill uses the positive unit price on the PO. A saved catalog selection still requires a price on the selected item.',
+      'Project Management labor is priced at $55 per hour. Food uses the monthly total you enter, once.',
       'For the current month, prices follow the Cost Catalog as it changes. For a past month, lines already on a saved bill keep that bill’s prices (labelled **Saved month price**); new lines and changed quantities still need review. A past month with no saved bill uses current prices for its first bill. A month closes at midnight Eastern time on the first day of the next month.',
       'While the page is open and visible, it checks Cost Catalog prices and purchase orders about once a minute, one project at a time, and reloads the open review when something changed.',
       '**Bill status** compares today’s costs with the last bill this page saved. It does not detect edits made directly in QuickBooks; use **Check QBO bill** for that.',
@@ -419,7 +420,7 @@ export const reportGuides = [
       ['Gross project cost', 'All cost lines assigned to the project for the month, mainly materials and labor.'],
       ['Negative offsets', 'Balancing lines for materials and labor that carry no customer or project. They bring the bill total to $0.00 while the cost stays assigned to the project.'],
       ['Net bill after offsets', '**$0.00** when the offsets are set up. **Awaiting mapping** means the offset accounts or classes are not configured yet, so the bill cannot be saved.'],
-      ['Pricing source', 'The Procore Cost Catalog item that supplies a line’s price. A saved choice stays with that purchase-order line for every month.'],
+      ['Pricing source', 'Where the bill gets a line’s unit price. A saved catalog choice stays with that PO line across months.'],
       ['Saved month price / QBO price', 'Labels under **Cost per**. **Saved month price** is the price kept from the saved bill of a closed month. **QBO price** is a price carried over from the existing QuickBooks bill.'],
       ['Reconciliation needed', 'The bill was changed in QuickBooks after this page last saved it. Review and confirm the changes before updating.'],
       ['Kept as entered in QBO', 'Entries made directly in QuickBooks that are kept as they are. Procore quantities and prices do not replace them.'],

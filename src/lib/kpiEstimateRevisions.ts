@@ -13,18 +13,38 @@ export type EstimateRevisionVersion = {
   hours: number | null;
   sales: number | null;
 };
+type EstimateAmounts = Pick<EstimateRevisionVersion, 'hours' | 'sales'>;
 export type EstimateRevisionEvent = {
   date: string;
   kind: 'initial' | 'rebid';
-  basis?: 'same-month-primary' | 'original-estimate' | 'first-created-estimate' | 'confirmed-original' | 'unnumbered-estimate' | 'pre-cutover-estimate';
+  basis?: 'same-month-maximum' | 'original-estimate' | 'first-created-estimate' | 'confirmed-original' | 'unnumbered-estimate' | 'pre-cutover-estimate';
   observedOn?: string;
+  priorHigh?: EstimateAmounts;
   hours: number | null;
   sales: number | null;
   previous: EstimateRevisionVersion | null;
   revised: EstimateRevisionVersion | null;
 };
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
-const valid = (value: number | null) => value !== null && Number.isFinite(value) && value >= 0;
+function amount(value: number | null, digits: number) {
+  return value !== null && Number.isFinite(value) && value >= 0 ? round(value, digits) : null;
+}
+
+function snapshot(version: EstimateAmounts): EstimateAmounts {
+  return { hours: amount(version.hours, 4), sales: amount(version.sales, 2) };
+}
+
+function maximum(a: number | null, b: number | null) {
+  return a === null ? b : b === null ? a : Math.max(a, b);
+}
+
+function highestAmounts(a: EstimateAmounts, b: EstimateAmounts): EstimateAmounts {
+  return { hours: maximum(a.hours, b.hours), sales: maximum(a.sales, b.sales) };
+}
+
+function increase(value: number | null, prior: number | null, digits: number) {
+  return value === null || prior === null ? null : round(Math.max(0, value - prior), digits);
+}
 
 /** Owner naming rule: a "#2", "#3", … in an estimate's name marks a later version, never the original. */
 export function isNumberedRevisionName(name: string | null | undefined): boolean {
@@ -36,11 +56,9 @@ export function estimateRevisionDate(timestamp: string | null): string | null {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(timestamp));
 }
 
-/** The original stays in the project's Created Date month. Versions updated
- * within that initial month count the unique primary once. Later revisions
- * always compare with the named original, or the first source-created estimate.
- * Without either, the single estimate whose name has no #2/#3/… is the original.
- * Display order, proposal IDs and local ingestion times cannot establish creation.
+/** Attribute the original to Created Date. Dated non-alternate estimate versions
+ * then earn only increases above the project's highest known hours and dollars.
+ * Compare pre-cutover versions too, so earlier work is never credited twice.
  */
 export function calculateEstimateRevisions(createdDate: string, versions: EstimateRevisionVersion[], confirmedOriginalId: string | null = null, preCutoverRebid?: PreCutoverRebid) {
   const estimates = versions.filter(version => !version.alternate);
@@ -53,58 +71,30 @@ export function calculateEstimateRevisions(createdDate: string, versions: Estima
   if (confirmedOriginalId && confirmed.length !== 1) {
     return { events: unavailable(), issues: ['The confirmed original estimate is missing or is not a unique non-alternate estimate; restore its saved source data.'], primary };
   }
-  const snapshot = (version: EstimateRevisionVersion) => ({ hours: valid(version.hours) ? round(version.hours!, 4) : null, sales: valid(version.sales) ? round(version.sales!, 2) : null });
   const current = snapshot(primary);
   if (current.hours === null) issues.push('Primary estimate hours are unavailable.');
   if (current.sales === null) issues.push('Primary estimate dollars are unavailable.');
-  if (preCutoverRebid) {
-    const original = confirmed[0];
-    const historical = estimates.filter(version => version.proposalId === preCutoverRebid.proposalId);
-    if (!original || historical.length !== 1 || preCutoverRebid.observedOn < createdDate) {
-      return { events: unavailable(), issues: [...issues, 'The confirmed pre-cutover rebid needs its original project date and saved estimate versions.'], primary };
-    }
-    const archived = { ...historical[0], updatedAt: null, hours: preCutoverRebid.hours, sales: preCutoverRebid.sales };
-    const prior = snapshot(original);
-    const events: EstimateRevisionEvent[] = [
-      { date: createdDate, kind: 'initial', basis: 'confirmed-original', ...prior, previous: null, revised: original },
-      { date: preCutoverRebid.observedOn, observedOn: preCutoverRebid.observedOn, kind: 'rebid', basis: 'confirmed-original',
-        hours: prior.hours === null ? null : round(archived.hours - prior.hours, 4),
-        sales: prior.sales === null ? null : round(archived.sales - prior.sales, 2), previous: original, revised: archived },
-    ];
-    if (primary.proposalId === archived.proposalId && current.hours === archived.hours && current.sales === archived.sales) {
-      return { events, issues, primary };
-    }
-    const date = estimateRevisionDate(primary.updatedAt);
-    if (!date || date < preCutoverRebid.observedOn) {
-      return { events, issues: [...issues, 'A changed estimate needs a source update on or after the verified historical estimate.'], primary };
-    }
-    events.push({ date, kind: 'rebid', basis: 'pre-cutover-estimate',
-      hours: current.hours === null ? null : round(current.hours - archived.hours, 4),
-      sales: current.sales === null ? null : round(current.sales - archived.sales, 2), previous: archived, revised: primary });
-    return { events, issues, primary };
+  const historical = preCutoverRebid ? estimates.filter(version => version.proposalId === preCutoverRebid.proposalId) : [];
+  if (preCutoverRebid && (!confirmed[0] || historical.length !== 1 || preCutoverRebid.observedOn < createdDate)) {
+    return { events: unavailable(), issues: [...issues, 'The confirmed pre-cutover rebid needs its original project date and saved estimate versions.'], primary };
   }
   if (estimates.length === 1) {
     return { events: [{ date: createdDate, kind: 'initial' as const, ...current, previous: null, revised: primary }], issues, primary };
   }
-  const revisionDate = estimateRevisionDate(primary.updatedAt);
-  const revisionMonth = revisionDate?.slice(0, 7);
-  // Count the full primary once only in the project's initial month. Editing
-  // every version in a later month must never move the original amount there.
-  if (revisionDate && revisionMonth && revisionMonth === createdDate.slice(0, 7)
-    && estimates.every(version => estimateRevisionDate(version.updatedAt)?.slice(0, 7) === revisionMonth)) {
-    const event: EstimateRevisionEvent = { date: createdDate,
-      kind: 'initial', basis: 'same-month-primary',
-      ...current, previous: null, revised: primary };
+  if (!preCutoverRebid && estimates.every(version => estimateRevisionDate(version.updatedAt)?.slice(0, 7) === createdDate.slice(0, 7))) {
+    const highest = estimates.map(snapshot).reduce(highestAmounts);
+    const event: EstimateRevisionEvent = { date: createdDate, kind: 'initial', basis: 'same-month-maximum',
+      ...highest, previous: null, revised: null };
     return { events: [event], issues, primary };
   }
   const originals = estimates.filter(version => version.isBaselineCandidate);
-  let previous: EstimateRevisionVersion;
-  let basis: 'original-estimate' | 'first-created-estimate' | 'confirmed-original' | 'unnumbered-estimate';
+  let original: EstimateRevisionVersion;
+  let basis: NonNullable<EstimateRevisionEvent['basis']>;
   if (confirmed.length === 1) {
-    previous = confirmed[0];
+    original = confirmed[0];
     basis = 'confirmed-original';
   } else if (originals.length === 1) {
-    previous = originals[0];
+    original = originals[0];
     basis = 'original-estimate';
   } else if (originals.length > 1) {
     return { events: unavailable(), issues: [...issues, 'More than one estimate is marked as an original or baseline; the original estimate is ambiguous.'], primary };
@@ -116,29 +106,59 @@ export function calculateEstimateRevisions(createdDate: string, versions: Estima
       if (unnumbered.length !== 1) {
         return { events: unavailable(), issues: [...issues, 'No original estimate is identified, and source creation dates do not identify a unique first estimate.'], primary };
       }
-      previous = unnumbered[0];
+      original = unnumbered[0];
       basis = 'unnumbered-estimate';
     } else {
-      previous = byCreation[0].version;
+      original = byCreation[0].version;
       basis = 'first-created-estimate';
     }
   }
-  if (previous.proposalId === primary.proposalId) {
-    return { events: [{ date: createdDate, kind: 'initial' as const, basis, ...current, previous: null, revised: primary }], issues, primary };
+  const initial = snapshot(original);
+  if (initial.hours === null) issues.push('Baseline estimate hours are unavailable.');
+  if (initial.sales === null) issues.push('Baseline estimate dollars are unavailable.');
+  const events: EstimateRevisionEvent[] = [{ date: createdDate, kind: 'initial', basis, ...initial, previous: null, revised: original }];
+  let high = initial;
+  let previous = original;
+
+  // An archived observation is dated evidence even when its mirrored proposal
+  // has since been edited. Replaying both unchanged would invent a rebid.
+  const observations: { date: string; time: number; version: EstimateRevisionVersion; archived?: boolean }[] = [];
+  if (preCutoverRebid) {
+    observations.push({ date: preCutoverRebid.observedOn, time: -Infinity, archived: true,
+      version: { ...historical[0], updatedAt: null, hours: preCutoverRebid.hours, sales: preCutoverRebid.sales } });
   }
-  if (!revisionDate || revisionDate < createdDate) {
-    return { events: unavailable(), issues: [...issues, 'The primary estimate needs a valid source update date on or after project creation to assign the rebid month.'], primary };
+  for (const version of estimates) {
+    if (version === original) continue;
+    const amounts = snapshot(version);
+    const isArchivedProposal = preCutoverRebid && version.proposalId === preCutoverRebid.proposalId;
+    if (isArchivedProposal && amounts.hours === preCutoverRebid.hours && amounts.sales === preCutoverRebid.sales) continue;
+    const date = estimateRevisionDate(version.updatedAt);
+    if (!date || date < createdDate || (isArchivedProposal && date < preCutoverRebid.observedOn)) {
+      issues.push(`The estimate ${version.name} needs a valid source update date to assign the rebid month.`);
+      if (version === primary && !preCutoverRebid) return { events: unavailable(), issues, primary };
+      continue;
+    }
+    observations.push({ date, time: Date.parse(version.updatedAt!), version });
   }
-  const prior = snapshot(previous);
-  if (prior.hours === null) issues.push('Baseline estimate hours are unavailable; the hour change cannot be calculated.');
-  if (prior.sales === null) issues.push('Baseline estimate dollars are unavailable; the dollar change cannot be calculated.');
-  return {
-    events: [
-      { date: createdDate, kind: 'initial' as const, basis, ...prior, previous: null, revised: previous },
-      { date: revisionDate, kind: 'rebid' as const, basis,
-        hours: current.hours !== null && prior.hours !== null ? round(current.hours - prior.hours, 4) : null,
-        sales: current.sales !== null && prior.sales !== null ? round(current.sales - prior.sales, 2) : null,
-        previous, revised: primary },
-    ], issues, primary,
-  };
+  observations.sort((a, b) => a.date.localeCompare(b.date)
+    || a.time - b.time
+    || a.version.proposalId.localeCompare(b.version.proposalId));
+  for (const { date, version, archived } of observations) {
+    const amounts = snapshot(version);
+    if (version !== primary && (amounts.hours === null || amounts.sales === null)) {
+      issues.push(`The estimate ${version.name} is missing hours or dollars. Its contribution is partial.`);
+    }
+    const hours = increase(amounts.hours, high.hours, 4);
+    const sales = increase(amounts.sales, high.sales, 2);
+    if (archived || version.primary || hours !== 0 || sales !== 0) {
+      events.push({ date, kind: 'rebid', basis, hours, sales, priorHigh: high, previous, revised: version,
+        ...(archived ? { observedOn: date } : {}) });
+    }
+    high = highestAmounts(high, amounts);
+    if (archived) {
+      basis = 'pre-cutover-estimate';
+      previous = version;
+    }
+  }
+  return { events, issues, primary };
 }

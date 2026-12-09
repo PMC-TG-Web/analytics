@@ -2183,7 +2183,7 @@ function KPIPageContent({
           <h3 style={{ color: "#15616D", marginBottom: 8, fontSize: 14, fontWeight: 700 }}>Estimates by Month</h3>
           <div id="estimate-calculation-details" style={{ scrollMarginTop: 130 }}><KpiEstimateDetails year={yearFilter} data={estimateReport} selection={estimateSelection} onSelect={setEstimateSelection} /></div>
           <p style={{ color: "#6b7280", margin: "0 0 8px", fontSize: 11 }}>
-            From October 2026, dollars and full hours including PM are calculated from new estimates and supported rebid changes. Earlier months keep saved figures; double-click a historical month to edit it. Click a calculated amount for its sources.
+            From October 2026, each project counts its highest bid dollars and estimated hours, including PM. A rebid adds only the increase above each previous high. Double-click an earlier saved month to edit it. Click a calculated amount for its sources.
           </p>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", minWidth: baseKpiTableMinWidth, borderCollapse: "collapse", tableLayout: "fixed", fontSize: 13 }}>

@@ -72,7 +72,7 @@ const round = (value: number, digits: number) => Number(value.toFixed(digits));
 const nonnegative = (value: number) => Number.isFinite(value) && value >= 0 ? value : null;
 const sourceId = (row: WinRateBid) => `${row.companyId}:${row.bidBoardId}`;
 
-/** Read-only local review, using newer primary versions for supported rebids.
+/** Read-only local review, using saved estimate versions to credit increases on rebids.
  * The approved reporting groups preserve original dates across migration copies.
  */
 export function calculateEstimatePreview(

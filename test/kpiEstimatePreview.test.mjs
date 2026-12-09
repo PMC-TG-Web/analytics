@@ -28,7 +28,7 @@ test('verified September revision on a completed bid stays out of November after
     [original, { ...revised, hours: 105, sales: 1400 }],
     [original, { ...revised, primary: false }, { ...revised, proposalId: '10', hours: 105, sales: 1400 }],
   ]) {
-    assert.deepEqual(report(versions).months['2026-11'], { count: 1, rebids: 1, hours: -5, sales: -100, missingHours: 0, missingSales: 0 });
+    assert.deepEqual(report(versions).months['2026-11'], { count: 1, rebids: 1, hours: 0, sales: 0, missingHours: 0, missingSales: 0 });
   }
   assert.equal(report([original, { ...revised, hours: null }]).months['2026-11'].missingHours, 1);
   assert.match(report([original, revised], { ...confirmation, bidBoardId: 'other' }).projects[0].issues.join(' '), /unique first/);
@@ -127,7 +127,7 @@ test('a later update without a unique newer primary does not invent a rebid', ()
   assert.equal(hasEstimateVersions(copies.projects[0]), false);
 });
 
-test('newer primary contributes only the signed difference; prior-year projects can be rebid this year', () => {
+test('newer primary contributes only the increase; prior-year projects can be rebid this year', () => {
   const versions = [proposal('a', { primary: false, isBaselineCandidate: true, order: 1, updatedAt: '2025-12-05T12:00:00Z', hours: 1000, sales: 100000 }), proposal('a', { proposalId: 'new', name: 'Revised', order: 2, updatedAt: '2026-10-05T12:00:00Z', hours: 1300, sales: 125000 })];
   const result = run([bid('a', 'COMPLETE', { payload: { created_on: '2025-12-02' } })], [value('a')], versions);
   assert.equal(result.months['2025-12'], undefined);
@@ -146,7 +146,7 @@ test('October cutover excludes earlier initial bids even when a single estimate 
   assert.deepEqual(result.months['2026-10'], { count: 1, hours: 1100, sales: 100000, missingHours: 0, missingSales: 0, rebids: 0 });
 });
 
-test('cross-month revisions compare only with the original on the selected customer source', () => {
+test('cross-month revisions use earlier highs only from the selected customer source', () => {
   const bids = ['a', 'b'].map(id => bid(id, 'BID_SUBMITTED', { projectName: 'Shared project', payload: { created_on: '2026-07-28' } }));
   const rules = { groups: [{ key: 'one', names: ['Shared project'], preferredSource: `${company}:a`, sourceIds: [`${company}:a`, `${company}:b`] }], excludedSources: [] };
   const versions = [
@@ -158,19 +158,19 @@ test('cross-month revisions compare only with the original on the selected custo
     proposal('a', { proposalId: 'alternate', alternate: true, isBaselineCandidate: true, hours: 10, sales: 1000 }),
   ];
   const result = run(bids, [value('a'), value('b')], versions, rules);
-  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: 900, sales: 155000, missingHours: 0, missingSales: 0, rebids: 1 } });
+  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: 800, sales: 150000, missingHours: 0, missingSales: 0, rebids: 1 } });
   assert.equal(result.projects[0].events[1].previous.proposalId, 'pa');
   assert.equal(result.projects[0].events[1].basis, 'original-estimate');
   assert.deepEqual(result.projects[0].issues, []);
 });
 
-test('cutover uses the Eastern rebid date and keeps only the signed delta from a September bid', () => {
+test('cutover uses the Eastern rebid date and keeps a reduction from a September bid at zero', () => {
   const bids = [bid('a', 'COMPLETE', { payload: { created_on: '2026-09-01' } })];
   const earlier = proposal('a', { primary: false, isBaselineCandidate: true, updatedAt: '2026-09-02T12:00:00Z', hours: 1000, sales: 100000 });
   const revised = proposal('a', { proposalId: 'new', order: 2, updatedAt: '2026-10-01T03:59:59Z', hours: 900, sales: 95000 });
   assert.deepEqual(run(bids, [value('a')], [earlier, revised]).months, {});
   const result = run(bids, [value('a')], [earlier, { ...revised, updatedAt: '2026-10-01T04:00:00Z' }]);
-  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: -100, sales: -5000, missingHours: 0, missingSales: 0, rebids: 1 } });
+  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: 0, sales: 0, missingHours: 0, missingSales: 0, rebids: 1 } });
   assert.equal(result.projects[0].events[1].previous.hours, 1000, 'earlier versions remain available for the comparison');
 });
 
@@ -181,10 +181,10 @@ test('a migration copy created in October does not recount a pre-cutover project
   assert.equal(result.projects.length, 0);
 });
 
-test('new project and versions in the same month count only the full primary once', () => {
+test('new project and versions in the same month count the highest hours and dollars once', () => {
   const versions = [proposal('a', { primary: false, order: 1, updatedAt: '2026-10-03T12:00:00Z', hours: 1000, sales: 100000 }), proposal('a', { proposalId: 'new', name: 'Revised', order: 2, updatedAt: '2026-10-05T12:00:00Z', hours: 900, sales: 95000 })];
   const result = run([bid('a', 'COMPLETE')], [value('a')], versions);
-  assert.deepEqual(result.months['2026-10'], { count: 1, hours: 900, sales: 95000, missingHours: 0, missingSales: 0, rebids: 0 });
+  assert.deepEqual(result.months['2026-10'], { count: 1, hours: 1000, sales: 100000, missingHours: 0, missingSales: 0, rebids: 0 });
 });
 
 test('multiple October revisions of an older project contribute only the change from its original', () => {
@@ -192,7 +192,7 @@ test('multiple October revisions of an older project contribute only the change 
     proposal('a', { proposalId: 'revision-1', primary: false, order: 1, hours: 399.5, sales: 57489.63 }),
     proposal('a', { proposalId: 'revision-2', order: 3, hours: 391.5, sales: 63822.39 })];
   const result = run([bid('a', 'BID_SUBMITTED', { payload: { created_on: '2025-08-12' } })], [value('a')], versions);
-  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: -388.5, sales: -24234.32, missingHours: 0, missingSales: 0, rebids: 1 } });
+  assert.deepEqual(result.months, { '2026-10': { count: 1, hours: 0, sales: 0, missingHours: 0, missingSales: 0, rebids: 1 } });
   assert.deepEqual(result.projects[0].issues, []);
   assert.equal(result.projects[0].events.length, 2);
   assert.equal(result.projects[0].events[0].date, '2025-08-12');
@@ -201,7 +201,7 @@ test('multiple October revisions of an older project contribute only the change 
 test('November edits never move a May or October original bid into November', () => {
   const versions = [proposal('a', { primary: false, isBaselineCandidate: true, updatedAt: '2026-11-02T16:55:17Z', hours: 300, sales: 20000 }),
     proposal('a', { proposalId: 'new', name: 'Revision 2', updatedAt: '2026-11-02T17:49:12Z', hours: 250, sales: 80000 })];
-  const expectedRevision = { count: 1, hours: -50, sales: 60000, missingHours: 0, missingSales: 0, rebids: 1 };
+  const expectedRevision = { count: 1, hours: 0, sales: 60000, missingHours: 0, missingSales: 0, rebids: 1 };
   for (const created_on of ['2026-05-22', '2026-10-22']) {
     const result = run([bid('a', 'IN_PROGRESS', { payload: { created_on } })], [value('a')], versions);
     assert.deepEqual(result.months['2026-11'], expectedRevision);
@@ -222,7 +222,7 @@ test('owner-confirmed originals flow through the report only for the selected co
   assert.deepEqual(result.projects[0].issues, []);
   assert.equal(result.projects[0].events[0].date, '2026-05-22');
   assert.equal(result.projects[0].events[1].basis, 'confirmed-original');
-  assert.deepEqual(result.months['2026-10'], { count: 1, hours: -50, sales: 60000, missingHours: 0, missingSales: 0, rebids: 1 });
+  assert.deepEqual(result.months['2026-10'], { count: 1, hours: 0, sales: 60000, missingHours: 0, missingSales: 0, rebids: 1 });
   for (const changed of [{ companyId: old }, { bidBoardId: '999' }]) {
     assert.match(calculate([{ ...confirmation, ...changed }]).projects[0].issues.join(' '), /No original estimate/);
   }
@@ -251,4 +251,19 @@ test('preview requires KPI permission, development mode and read-only database l
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/);
   const loader = readFileSync(new URL('../src/lib/loadKpiEstimatePreview.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(loader, /\.(create|update|upsert|delete|executeRaw)\s*\(|makeRequest|fetch\(/);
+});
+
+test('December adds new bids and only increases above each project’s earlier highs', () => {
+  const created = { payload: { created_on: '2026-10-01' } };
+  const versions = [
+    proposal('rebid', { primary: false, isBaselineCandidate: true, hours: 100, sales: 100000 }),
+    proposal('rebid', { primary: false, proposalId: 'nov', updatedAt: '2026-11-02T12:00:00Z', hours: 90, sales: 150000 }),
+    proposal('rebid', { proposalId: 'dec', updatedAt: '2026-12-03T12:00:00Z', hours: 105, sales: 125000 }),
+    proposal('new', { updatedAt: '2026-12-02T12:00:00Z', hours: 25, sales: 10000 }),
+  ];
+  const result = run([bid('rebid', 'BID_SUBMITTED', created), bid('new', 'ESTIMATED', { payload: { created_on: '2026-12-01' } })],
+    [value('rebid'), value('new')], versions.reverse());
+  assert.deepEqual(Object.entries(result.months).sort().map(([month, row]) => [month, row.hours, row.sales]), [
+    ['2026-10', 100, 100000], ['2026-11', 0, 50000], ['2026-12', 30, 10000],
+  ]);
 });

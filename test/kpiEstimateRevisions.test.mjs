@@ -22,8 +22,8 @@ test('newer primary keeps initial values in Created Date month and adds only cha
   assert.deepEqual(result.issues, []);
 });
 
-test('reductions and no-change revisions retain signed values and explicit zero', () => {
-  assert.deepEqual(run([original, { ...primary, hours: 800, sales: 90000 }]).events.map(e => [e.hours, e.sales]), [[1000, 100000], [-200, -10000]]);
+test('reductions and unchanged rebids add zero to each metric', () => {
+  assert.deepEqual(run([original, { ...primary, hours: 800, sales: 90000 }]).events.map(e => [e.hours, e.sales]), [[1000, 100000], [0, 0]]);
   assert.deepEqual(run([original, { ...primary, hours: 1000, sales: 100000 }]).events.map(e => [e.hours, e.sales]), [[1000, 100000], [0, 0]]);
 });
 
@@ -33,8 +33,7 @@ test('original remains the baseline with intermediate versions, reordered copies
     { ...primary, order: 1 }]);
   assert.equal(result.events[1].previous.proposalId, 'old');
   assert.equal(result.events[1].basis, 'original-estimate');
-  assert.equal(result.events[1].hours, 300);
-  assert.equal(result.events[1].sales, 25000);
+  assert.deepEqual(result.events.map(e => [e.hours, e.sales]), [[1000, 100000], [200, 20000], [100, 5000]]);
   assert.deepEqual(result.issues, []);
 });
 
@@ -83,11 +82,11 @@ test('missing, invalid or tied source creation dates cannot be replaced with ord
   }
 });
 
-test('when the primary is the original or first-created estimate, other versions do not create a rebid', () => {
+test('returning to the original primary preserves a higher dated estimate', () => {
   for (const isBaselineCandidate of [true, false]) {
     const result = run([{ ...original, primary: true, isBaselineCandidate, sourceCreatedAt: '2026-01-02T12:00:00Z' },
       { ...primary, primary: false, sourceCreatedAt: '2026-10-04T12:00:00Z' }]);
-    assert.equal(result.events.length, 1);
+    assert.deepEqual(result.events.map(e => [e.hours, e.sales]), [[1000, 100000], [300, 25000]]);
     assert.equal(result.events[0].kind, 'initial');
     assert.equal(result.events[0].hours, 1000);
     assert.deepEqual(result.issues, []);
@@ -101,8 +100,7 @@ test('a confirmed original overrides names and missing creation dates while pres
   assert.equal(result.events[0].date, '2026-01-02');
   assert.equal(result.events[1].basis, 'confirmed-original');
   assert.equal(result.events[1].previous.proposalId, 'old');
-  assert.equal(result.events[1].hours, 300);
-  assert.equal(result.events[1].sales, 25000);
+  assert.deepEqual(result.events.map(e => [e.hours, e.sales]), [[1000, 100000], [200, 20000], [100, 5000]]);
   assert.deepEqual(result.issues, []);
 });
 
@@ -129,7 +127,7 @@ test('later same-month edits keep the original in its Created Date month and con
   ];
   const result = run(versions, '2025-08-12');
   assert.equal(result.events.length, 2);
-  assert.deepEqual(result.events.map(e => [e.date, e.hours, e.sales, e.basis]), [['2025-08-12', 780, 88056.71, 'original-estimate'], ['2026-10-15', -388.5, -24234.32, 'original-estimate']]);
+  assert.deepEqual(result.events.map(e => [e.date, e.hours, e.sales, e.basis]), [['2025-08-12', 780, 88056.71, 'original-estimate'], ['2026-10-15', 0, 0, 'original-estimate']]);
   assert.equal(result.events[0].previous, null);
   assert.equal(result.events[1].previous.proposalId, original.proposalId);
   assert.deepEqual(result.issues, []);
@@ -147,7 +145,7 @@ test('initial-month rule needs a unique primary and valid months, not values or 
 test('same-month membership uses Eastern dates and never places activity before project creation', () => {
   const same = { ...original, updatedAt: '2026-10-01T04:00:00Z' };
   const result = run([same, { ...primary, updatedAt: '2026-11-01T03:59:59Z' }], '2026-10-01');
-  assert.equal(result.events[0].basis, 'same-month-primary');
+  assert.equal(result.events[0].basis, 'same-month-maximum');
   assert.equal(result.events[0].date, '2026-10-01');
   assert.equal(run([same, { ...primary, updatedAt: '2026-11-01T04:00:00Z' }]).events[1].hours, 300);
   assert.equal(run([same, primary], '2026-11-01').events[0].hours, null);
@@ -161,7 +159,7 @@ test('original remains in May even when all three versions were updated in Novem
   ];
   const result = run(versions, '2026-05-22');
   assert.deepEqual(result.events.map(e => [e.date, e.kind, e.hours, e.sales]), [
-    ['2026-05-22', 'initial', 300, 20000], ['2026-11-02', 'rebid', -50, 60000],
+    ['2026-05-22', 'initial', 300, 20000], ['2026-11-02', 'rebid', 250, 55000], ['2026-11-02', 'rebid', 0, 5000],
   ]);
   assert.deepEqual(result.issues, []);
 });
@@ -170,7 +168,7 @@ test('later same-month edits without an identifiable original cannot count the f
   const result = run([{ ...original, isBaselineCandidate: false, updatedAt: primary.updatedAt }, primary], '2026-05-22');
   assert.equal(result.events[0].date, '2026-05-22');
   assert.equal(result.events[0].hours, null);
-  assert.equal(result.events.some(event => event.basis === 'same-month-primary'), false);
+  assert.equal(result.events.some(event => event.basis === 'same-month-maximum'), false);
   assert.match(result.issues.join(' '), /unique first estimate/);
 });
 
@@ -185,7 +183,7 @@ test('a #2 or higher in the name marks a later version, so the only unnumbered e
   const three = run([{ ...primary, name: 'Estimate # 3' }, unnamed, { ...primary, proposalId: 'middle', primary: false, name: '#2 Estimate 6/16/26' }]);
   assert.equal(three.events[1].previous.proposalId, 'old');
   const unnumberedPrimary = run([{ ...unnamed, primary: true }, { ...primary, primary: false, name: 'Estimate #2' }]);
-  assert.deepEqual(unnumberedPrimary.events.map(e => [e.kind, e.hours]), [['initial', 1000]]);
+  assert.deepEqual(unnumberedPrimary.events.map(e => [e.kind, e.hours]), [['initial', 1000], ['rebid', 300]]);
 });
 
 test('numbering cannot pick an original when none or several estimates are unnumbered, and #1 is not a later version', () => {
@@ -234,4 +232,21 @@ test('decimal deltas round hours to four places and money to cents', () => {
   const result = run([{ ...original, hours: 0.1, sales: 0.1 }, { ...primary, hours: 0.3, sales: 0.3 }]);
   assert.equal(result.events[1].hours, 0.2);
   assert.equal(result.events[1].sales, 0.2);
+});
+
+test('verified lower historical dollars never reset an earlier high when a rebid rebounds', () => {
+  const verified = { proposalId: primary.proposalId, observedOn: '2026-09-15', sales: 75000, hours: 1200 };
+  const current = { ...primary, hours: 1300, sales: 90000, updatedAt: '2026-12-03T12:00:00Z' };
+  const result = calculateEstimateRevisions('2026-01-02', [current, original], original.proposalId, verified);
+  assert.deepEqual(result.events.map(e => [e.date, e.hours, e.sales]), [
+    ['2026-01-02', 1000, 100000], ['2026-09-15', 200, 0], ['2026-12-03', 100, 0],
+  ]);
+  assert.deepEqual(result.events.at(-1).priorHigh, { hours: 1200, sales: 100000 });
+});
+
+test('the created month can take its hours and dollars from different non-alternate versions', () => {
+  const sameMonth = { ...original, hours: 1500, updatedAt: primary.updatedAt };
+  const alternate = { ...primary, proposalId: 'alternate', alternate: true, hours: 5000, sales: 999999 };
+  const result = run([alternate, primary, sameMonth], '2026-10-02');
+  assert.deepEqual(result.events.map(e => [e.hours, e.sales]), [[1500, 125000]]);
 });

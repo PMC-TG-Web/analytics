@@ -2,7 +2,7 @@ import { defineGuide } from './defineGuide.ts';
 
 export const adminGuides = [
   defineGuide('manage-kpis', {
-    updated: '2026-11-12',
+    updated: '2026-12-09',
     purpose: 'Use this page to enter the monthly numbers on the KPI page that are typed in by hand, such as goals and recorded history. A **card** is one table on the KPI page, for example Sales by Month. Each row in a card is one measure, called a **KPI** (key performance indicator), with one value for each month. Come here when a goal or another hand-entered figure needs to be added or corrected.',
     steps: [
       {
@@ -51,7 +51,7 @@ export const adminGuides = [
       'Some rows on the KPI page are calculated by Analytics and ignore what is typed here. The next bullets list them.',
       'Sales by Month: Actual Sales and Actual Hours are calculated from the same sold projects, counted in the month of each project’s Contract Date. Actual Hours leaves out Project Management hours.',
       'WIP by Month (the table of that name on the KPI page): the Scheduled dollars and Scheduled Hours come from the monthly plans saved on the WIP page. WIP means work in progress. Older jobs imported from past reports add their own monthly hours and revenue. A value typed here does not replace any of these calculated rows.',
-      'Estimates by Month: from October 2026 onward, the dollars and the hours (full hours, including Project Management) are calculated from project estimates and supported rebid changes. Earlier months keep their saved figures. A value typed here for October 2026 or later does not replace the calculation.',
+      'From October 2026 onward, Estimates by Month counts each project’s highest bid dollars and highest estimated hours, including Project Management. Rebids add only increases above the previous high for each measure. Earlier months keep their saved figures. A value typed here for October 2026 or later does not replace the calculation.',
       'Leadtimes by Month: KPI calculates the current month’s Leadtime Hours, Leadtime Months and Unscheduled Hours from WIP. A value entered here for the current month is not shown. Values entered for earlier months remain as the recorded history.',
       'KPI does not save the current month’s leadtime figures automatically. If you want a month’s closing figures kept, record them here before the month ends.',
       'Sales % of Goal ($): KPI calculates the last completed month. It uses year-to-date Actual Sales (January through that month) and the Goal row of Sales by Month. A value entered here for that month is not shown. Values entered for other months remain as recorded.',

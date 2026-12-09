@@ -29,12 +29,12 @@ test('local estimate preview shows full hours and dollars, flags gaps, inspects 
         { bidBoardId: 'b1', proposalId: 'original', name: 'Original Estimate', type: 'ESTIMATE', primary: false, isBaselineCandidate: true, sourceCreatedAt: '2026-01-02T12:00:00Z', order: 1, updatedAt: '2026-01-05T12:00:00Z', hours: 1000, sales: 90000 },
         { bidBoardId: 'b1', proposalId: 'copy', name: 'Revised Estimate', type: 'ESTIMATE', primary: true, order: 2, updatedAt: '2026-10-05T12:00:01Z', hours, sales: 100000 },
       ] };
-      project.events = [{ date: '2026-01-02', kind: 'initial', hours: 1000, sales: 90000, previous: null, revised: project.proposals[0] }, { date: '2026-10-05', kind: 'rebid', basis: 'original-estimate', hours: hours - 1000, sales: 10000, previous: project.proposals[0], revised: project.proposals[1] }];
+      project.events = [{ date: '2026-01-02', kind: 'initial', hours: 1000, sales: 90000, previous: null, revised: project.proposals[0] }, { date: '2026-10-05', kind: 'rebid', basis: 'original-estimate', priorHigh: { hours: 1000, sales: 90000 }, hours: hours - 1000, sales: 10000, previous: project.proposals[0], revised: project.proposals[1] }];
       if (sameMonth) {
         project.createdDate = '2026-10-02';
         project.proposals[0].sourceCreatedAt = '2026-10-02T12:00:00Z';
         project.proposals[0].updatedAt = '2026-10-01T12:00:00Z';
-        project.events = [{ date: '2026-10-02', kind: 'initial', basis: 'same-month-primary', hours, sales: 100000, previous: null, revised: project.proposals[1] }];
+        project.events = [{ date: '2026-10-02', kind: 'initial', basis: 'same-month-maximum', hours, sales: 100000, previous: null, revised: project.proposals[1] }];
       }
       return route.fulfill(failed ? { status: 503, json: { error: 'The estimate preview is unavailable. Please retry.' } } : { json: { data: {
         startDate: '2026-10-01',
@@ -63,7 +63,7 @@ test('local estimate preview shows full hours and dollars, flags gaps, inspects 
     assert.equal(await details.getByText('Unavailable', { exact: true }).count(), 2);
     await hoursRow.locator('td').nth(9).getByRole('button').click();
     await details.getByText(/Rebid change/).waitFor();
-    await details.getByText(/1,100 − 1,000 hours; \$100,000 − \$90,000/).waitFor();
+    await details.getByText(/Previous highs were 1,000 hours and \$90,000. This revision adds 100 hours and \$10,000/).waitFor();
     await hoursRow.locator('td').last().getByRole('button').click();
     assert.equal(await details.getByText('Initial estimate · 2026-01-02', { exact: true }).count(), 0);
     assert.equal(await details.getByRole('cell', { name: '100', exact: true }).count(), 1);
@@ -72,11 +72,10 @@ test('local estimate preview shows full hours and dollars, flags gaps, inspects 
     await versions.locator('summary').click();
     await versions.getByRole('cell', { name: /Original Estimate/ }).waitFor();
     await versions.getByRole('cell', { name: /Revised Estimate/ }).waitFor();
-    assert.ok(await versions.getByText(/Rebid change included/).count());
+    assert.ok(await versions.getByText(/Each rebid adds only the increase/).count());
     await versions.getByRole('columnheader', { name: 'Comparison baseline' }).waitFor();
     await versions.getByRole('cell', { name: 'Original estimate', exact: true }).waitFor();
     await versions.getByRole('cell', { name: '2026-01-02', exact: true }).waitFor();
-    await details.getByText(/Original baseline: Original Estimate/).waitFor();
     fs.mkdirSync('.tmp', { recursive: true });
     await page.screenshot({ path: '.tmp/kpi-estimate-preview-same-month-20261103.png', fullPage: true });
     await page.getByLabel('Year').selectOption('2025');
@@ -96,9 +95,9 @@ test('local estimate preview shows full hours and dollars, flags gaps, inspects 
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.waitForFunction(() => document.querySelector('tbody tr:nth-child(2) td:last-child')?.textContent === '1,200*');
     await hoursRow.locator('td').nth(9).getByRole('button').click();
-    await details.getByText(/Primary estimate, counted once/).waitFor();
-    await details.getByText(/full primary counted once in its Created Date month, October 2026/).waitFor();
-    await versions.getByText(/Calculated automatically: the full primary is counted once/).waitFor();
+    await details.getByText(/Highest estimate amounts, counted once/).waitFor();
+    await details.getByText(/Highest available hours and dollars across the project’s estimate versions in October 2026/).waitFor();
+    await versions.getByText(/The highest hours and dollars count once/).waitFor();
     assert.equal(await page.getByRole('region', { name: 'Unresolved estimate data' }).getByText('Example completed job:', { exact: true }).count(), 0);
     failed = true;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));

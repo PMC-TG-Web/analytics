@@ -5,7 +5,7 @@ import { resolvePublishedEstimateMonth, totalEstimateAmounts } from '../src/lib/
 import { resolvePermissionForPath } from '../src/lib/permissions.ts';
 
 const report = { months: { '2026-10': { sales: 125000, hours: 1300, missingSales: 0, missingHours: 0 },
-  '2026-11': { sales: -5000, hours: -100, missingSales: 0, missingHours: 1 } } };
+  '2026-11': { sales: 0, hours: 0, missingSales: 0, missingHours: 1 } } };
 
 test('October release preserves saved earlier values including zero, without requiring the new report', () => {
   for (const metric of ['sales', 'hours']) {
@@ -14,17 +14,17 @@ test('October release preserves saved earlier values including zero, without req
   }
 });
 
-test('new process ignores manual overrides for both dollars and full hours and retains reductions', () => {
+test('new process ignores manual overrides for both dollars and full hours and displays zero for lower rebids', () => {
   assert.equal(resolvePublishedEstimateMonth('2026', 10, 'sales', 999999, report).value, 125000);
   assert.equal(resolvePublishedEstimateMonth('2026', 10, 'hours', 22, report).value, 1300);
-  assert.equal(resolvePublishedEstimateMonth('2026', 11, 'sales', 999999, report).value, -5000);
+  assert.equal(resolvePublishedEstimateMonth('2026', 11, 'sales', 999999, report).value, 0);
   assert.equal(resolvePublishedEstimateMonth('2026', 11, 'hours', 22, report).missing, 1);
   assert.equal(resolvePublishedEstimateMonth('2027', 1, 'hours', 22, report).value, 0);
 });
 
 test('combined yearly amounts include saved history once plus new contributions and propagate gaps', () => {
   const values = [resolvePublishedEstimateMonth('2026', 9, 'hours', 3000, report), resolvePublishedEstimateMonth('2026', 10, 'hours', 99999, report), resolvePublishedEstimateMonth('2026', 11, 'hours', 99999, report)];
-  assert.deepEqual(totalEstimateAmounts(values), { value: 4200, missing: 1, calculated: true, pending: false, failed: false });
+  assert.deepEqual(totalEstimateAmounts(values), { value: 4300, missing: 1, calculated: true, pending: false, failed: false });
 });
 
 test('loading and failed refresh cannot substitute manual or stale calculated amounts', () => {

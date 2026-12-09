@@ -136,6 +136,7 @@ test('route-owned authentication never exempts sync logs or new descendants', ()
     ['/api/cron/sync', 'POST'],
     ['/api/cron/sync/health', 'GET'],
     ['/api/cron/sync/health', 'POST'],
+    ['/api/cron/tm-ticket-tasks', 'POST'],
     ['/api/internal/permission-check', 'POST'],
     ['/api/internal/pmc-projects-compare', 'GET'],
     ['/api/internal/backfill-project-scopes-to-gantt', 'GET'],

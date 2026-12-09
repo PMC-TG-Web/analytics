@@ -227,7 +227,7 @@ export const operationsGuides = [
     ],
   }),
   defineGuide('my-work', {
-    updated: '2026-11-12',
+    updated: '2026-12-09',
     purpose: 'My Work is your personal to-do list for the next five workdays. It gathers your open RFIs (requests for information), tasks and meetings from Procore, adds your Outlook calendar, and puts overdue RFIs and tasks at the top. Use it at the start of the day to decide what to handle first.',
     steps: [
       { title: 'Read the summary', body: [
@@ -270,6 +270,7 @@ export const operationsGuides = [
       ['Meeting (M)', 'A Procore meeting, listed at its start time. Only weekday meetings from today onward are listed.'],
       ['Outlook (O)', 'An event from your Outlook calendar, shown with its start and end time or **All day**.'],
       ['Overdue', 'An open RFI or task whose due date is before today. It stays under **Clear these first** until it is closed in Procore and the app has synced. Meetings and Outlook events are never overdue; after their day has passed, they drop off.'],
+      ['Price T&M ticket', 'When a customer signs a T&M ticket, Analytics creates one private Procore task for the project’s active PMC project managers. Open the signed ticket from the task, price the work and prepare a change event. The task is due the next weekday after the signature in Eastern time, skipping paid company holidays.'],
       ['Next 5 workdays', 'Today and the weekdays after it, five in total. An RFI or task due on a Saturday or Sunday is not listed until it becomes overdue.'],
       ['Open items', 'Everything currently listed after your filters: overdue items plus the five days.'],
       ['Due', 'Marks an RFI or task due on that day. Meetings and Outlook events show a time instead.'],
@@ -278,6 +279,7 @@ export const operationsGuides = [
     example: 'On a Wednesday the columns are Wednesday, Thursday, Friday, Monday and Tuesday. A task that was due on Monday and is still open sits under **Clear these first** with Monday’s date. Monday’s meeting is simply gone, because a meeting that has passed is not treated as overdue work.',
     checks: [
       'An item is missing: confirm in Procore that it is open, has a due date, and names you (or that you are the Project Manager on the project). Then check the **Project** filter and the type buttons, and allow time for the next sync.',
+      'A signed T&M ticket has no task yet. Check the customer signature and the project’s PMC Project Manager assignment in Procore. Analytics checks projects in rotation and retries missing assignments. Tickets signed before the automation started are kept as history.',
       'A finished item is still listed: close it in Procore. It leaves the list after the next sync; click **Refresh view** to check.',
       'No Outlook events: either nothing is on your calendar in these five days or your mailbox is not connected. Ask an administrator to connect it. Procore items are listed either way.',
       '**Waiting for first background sync** in place of an **Updated** time means no Procore sync has finished yet.',

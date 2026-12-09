@@ -45,6 +45,20 @@ function loadModule(makeRequest, notifyMissingProjectManager = async () => ({
   return module.exports;
 }
 
+test("pricing tasks resolve active PMC project managers using the current project directory", async () => {
+  const { resolveProjectManagerAssigneeIds } = loadModule(async path => path.includes('/project_roles?')
+    ? [1, 2, 3, 4].map(user_id => ({ role: 'Project Manager', user_id }))
+    : [
+      { id: 1, login: 'manager@pmcdecor.com', is_active: true },
+      { id: 2, login: 'inactive@pmcdecor.com', is_active: false },
+      { id: 3, login: 'outside@example.com' },
+      { id: 4, login: 'old@pmcdecor.com', email_address: 'now@example.com' },
+      { id: 5, login: 'unassigned@pmcdecor.com' },
+    ]);
+  const ids = await resolveProjectManagerAssigneeIds({ token: 'token', companyId: '1', projectId: '2', requireActiveDirectoryUser: true });
+  assert.deepEqual(Array.from(ids), [1]);
+});
+
 test("creates the productivity review task with PMC-only assignees and no broad email dispatch", async () => {
   let createdPayload;
   let sendCalls = 0;

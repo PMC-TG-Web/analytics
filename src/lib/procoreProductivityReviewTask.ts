@@ -111,26 +111,30 @@ async function fetchAll(params: {
   return rows;
 }
 
-async function resolveProjectManagerAssigneeIds(params: {
+export async function resolveProjectManagerAssigneeIds(params: {
   token: string;
   companyId: string;
   projectId: string;
+  requireActiveDirectoryUser?: boolean;
 }) {
-  const [roles, users] = await Promise.all([
-    fetchAll({
-      ...params,
-      path: `/rest/v1.0/project_roles?project_id=${encodeURIComponent(params.projectId)}`,
-    }),
-    fetchAll({
-      ...params,
-      path: `/rest/v1.0/projects/${encodeURIComponent(params.projectId)}/users?company_id=${encodeURIComponent(params.companyId)}`,
-    }),
-  ]);
+  // The background request lane admits one outbound call at a time.
+  const roles = await fetchAll({
+    ...params, path: `/rest/v1.0/project_roles?project_id=${encodeURIComponent(params.projectId)}`,
+  });
+  const users = await fetchAll({
+    ...params, path: `/rest/v1.0/projects/${encodeURIComponent(params.projectId)}/users?company_id=${encodeURIComponent(params.companyId)}`,
+  });
+  const activeIds = params.requireActiveDirectoryUser
+    ? new Set(users.filter(user => user.is_active !== false
+      && String(user.email_address || user.email || user.login || '').trim().toLowerCase().endsWith(`@${PROJECT_MANAGER_EMAIL_DOMAIN}`))
+      .map(user => readId(user.id ?? user.user_id)))
+    : null;
   return selectProjectManagerRecipientsForDomain(
     roles as ProjectRoleLike[],
     users as ProjectUserLike[],
     PROJECT_MANAGER_EMAIL_DOMAIN,
   )
+    .filter(({ id }) => !activeIds || activeIds.has(id))
     .map(({ id }) => readNumber(id))
     .filter((id): id is number => id !== null);
 }

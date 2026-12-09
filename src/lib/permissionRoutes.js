@@ -223,6 +223,7 @@ const ROUTE_AUTHORIZED_API_REQUESTS = [
   { path: '/api/cron/sync', methods: ['POST'] },
   { path: '/api/cron/sync/health', methods: ['GET', 'POST'] },
   { path: '/api/cron/timecard-notifications', methods: ['POST'] },
+  { path: '/api/cron/tm-ticket-tasks', methods: ['POST'] },
   { path: '/api/internal/backfill-gantt-scopes', methods: ['POST'] },
   { path: '/api/internal/backfill-project-scopes-to-gantt', methods: ['GET', 'POST'] },
   { path: '/api/internal/check-duplicate-projects', methods: ['GET'] },

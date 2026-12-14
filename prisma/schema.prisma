@@ -1044,6 +1044,32 @@ model AppLoginSession {
   @@map("app_login_sessions")
 }
 
+model FacebookPost {
+  id       String   @id @db.Uuid
+  revision Int      @default(1)
+  day      String   @db.VarChar(10)
+  topic    String
+  angle    String
+  notes    String
+  caption  String
+  status   String
+  photoIds String[] @map("photo_ids")
+
+  @@index([day])
+  @@map("facebook_posts")
+}
+
+model FacebookPhoto {
+  id        String   @id
+  name      String
+  image     Bytes
+  thumbnail Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([createdAt, id])
+  @@map("facebook_photos")
+}
+
 model User {
   id          String   @id @default(cuid())
   email       String   @unique @db.VarChar(255)

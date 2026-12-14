@@ -115,8 +115,16 @@ export async function createPermissionCookieValue(
     permissions: normalizePermissions(permissions),
     exp: Math.floor(Date.now() / 1000) + PERMISSION_COOKIE_MAX_AGE_SECONDS,
   };
-  const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
-  const payloadPart = bytesToBase64Url(payloadBytes);
+  let payloadPart = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  // Large effective grants repeat "page:" for every page. Encode that namespace
+  // once, retaining literal paths so deployments can add or reorder pages safely.
+  if (payloadPart.length + 44 > 3800) {
+    const compact = { ...payload, v: 2,
+      permissions: payload.permissions.filter(p => !p.startsWith('page:')),
+      pages: payload.permissions.filter(p => p.startsWith('page:')).map(p => p.slice(5)),
+    };
+    payloadPart = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(compact)));
+  }
   const key = await importSigningKey(secret);
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payloadPart));
 
@@ -144,7 +152,13 @@ export async function verifyPermissionCookieValue(
     );
     if (!valid) return null;
 
-    const payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadPart))) as unknown;
+    let payload = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payloadPart)));
+    if (payload?.v === 2) {
+      if (!Array.isArray(payload.pages) || !payload.pages.every((path: unknown) => typeof path === 'string' && path.startsWith('/'))
+        || !Array.isArray(payload.permissions)) return null;
+      payload = { v: 1, email: payload.email, exp: payload.exp,
+        permissions: [...payload.permissions, ...payload.pages.map((path: string) => `page:${path}`)] };
+    }
     if (!isPermissionCookiePayload(payload)) return null;
     if (payload.email.toLowerCase() !== expectedEmail.trim().toLowerCase()) return null;
     if (payload.exp <= Math.floor(Date.now() / 1000)) return null;

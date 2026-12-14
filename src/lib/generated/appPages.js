@@ -200,6 +200,12 @@ export const APP_PAGES = [
     ]
   },
   {
+    "pathname": "/facebook-posts",
+    "sources": [
+      "facebook-posts/page.tsx"
+    ]
+  },
+  {
     "pathname": "/forbidden",
     "sources": [
       "forbidden/page.tsx"

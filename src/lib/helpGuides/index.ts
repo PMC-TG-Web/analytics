@@ -6,6 +6,7 @@ import { operationsGuides } from './operationsGuides.ts';
 import { peopleGuides } from './peopleGuides.ts';
 import { adminGuides } from './adminGuides.ts';
 import { payStubsGuide } from './payStubs.ts';
+import { facebookPostsGuide } from './facebookPosts.ts';
 
 export type { GuideBlock, GuideSection, GuideStep, HelpGuide, HelpGuideSummary } from './types.ts';
 export { HELP_GUIDE_SUMMARIES, canAccessHelpGuide, groupHelpGuidesByCategory, helpGuidePath } from './catalog.ts';
@@ -13,7 +14,7 @@ export { HELP_GUIDE_SUMMARIES, canAccessHelpGuide, groupHelpGuidesByCategory, he
 // Add catalog metadata, detailed content, and the matching permission route together.
 export const HELP_GUIDES: readonly HelpGuide[] = [
   ...operationsGuides, ...projectGuides, ...reportGuides, ...productivityGuides,
-  qboProjectProfitabilityGuide, payStubsGuide, ...peopleGuides, ...adminGuides,
+  qboProjectProfitabilityGuide, payStubsGuide, facebookPostsGuide, ...peopleGuides, ...adminGuides,
 ];
 
 export function getHelpGuide(slug: string): HelpGuide | null {

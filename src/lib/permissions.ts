@@ -18,6 +18,7 @@ export function canApproveCloseoutForecast(assigned: readonly string[]) {
 // Define groups for easier management
 export const PERMISSION_GROUPS: Record<string, string[]> = {
   "OWNER": [
+    "facebook-posts",
     "banquet-bucks", "job-closeout", "steel-needs", "pay-stubs",
     "home", "dashboard", "pm-dashboard", "kpi", "scheduling", "wip", "productivity", "short-term-schedule", "crew-dispatch", "crew-management",
     "long-term-schedule", "concrete-orders-schedule", "project-schedule", "projects", "project",
@@ -26,6 +27,7 @@ export const PERMISSION_GROUPS: Record<string, string[]> = {
     "procore-timecards", "procore-line-items", "procore-commitments", "procore-scope-map", "accounting-direct-cost-bills"
   ],
   "ADMIN": [
+    "facebook-posts",
     "banquet-bucks", "job-closeout", "steel-needs",
     "home", "dashboard", "pm-dashboard", "kpi", "scheduling", "wip", "productivity", "short-term-schedule", "crew-dispatch", "crew-management",
     "long-term-schedule", "concrete-orders-schedule", "project-schedule", "projects", "project",

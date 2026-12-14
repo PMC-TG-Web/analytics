@@ -11,6 +11,7 @@ export const LEGACY_PERMISSION_FALLBACKS = {
 };
 
 export const FEATURE_PAGES = {
+  'facebook-posts': '/facebook-posts',
   'banquet-bucks': '/banquet-bucks',
   'pay-stubs': '/accounting/pay-stubs',
   'job-closeout': '/accounting/job-closeout',
@@ -119,6 +120,7 @@ const API_PAGE_RULES = [
   ['/api/accounting/pay-stubs', ['/accounting/pay-stubs']],
   ['/api/accounting/job-closeout', ['/accounting/job-closeout']],
   ['/api/steel-needs', ['/steel-needs']],
+  ['/api/facebook-posts', ['/facebook-posts']],
   ['/api/accounting/open-ar', ['/accounting/open-ar']],
   ['/api/reporting/hours', ['/reporting/hours']],
   ['/api/health', ['/diagnostics']],

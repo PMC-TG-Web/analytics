@@ -4,7 +4,6 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { NextRequest, NextResponse } from 'next/server.js';
-import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import * as permissionRoutes from '../src/lib/permissionRoutes.js';
 import { expandAssignedPermissions } from '../src/lib/permissions.ts';
 import * as csrf from '../src/lib/csrfProtection.ts';
@@ -124,7 +123,7 @@ test('both middleware entry points serve the public visual model and guard proje
   const exports = {};
   vm.runInNewContext(entry.outputText, { exports, require: () => ({}) });
   for (const config of [exports.config, harness().config]) {
-    const matches = url => unstable_doesMiddlewareMatch({ config, url });
+    const matches = path => config.matcher.some(pattern => new RegExp('^' + pattern + '$').test(path));
     assert.equal(matches('/planner-vision/worker-v1.mjs'), false);
     assert.equal(matches('/planner-vision/job-photos-v1.onnx'), false);
     assert.equal(matches('/api/facebook-posts/photos'), true);

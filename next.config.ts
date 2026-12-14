@@ -33,6 +33,10 @@ const contentSecurityPolicy = (ancestors: string) =>
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // The photo worker loads these static files directly from the site's public directory.
+  outputFileTracingExcludes: {
+    '/*': ['public/planner-vision/**/*'],
+  },
   turbopack: {
     root: configDir,
   },

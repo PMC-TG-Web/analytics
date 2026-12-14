@@ -1045,6 +1045,8 @@ model AppLoginSession {
 }
 
 model FacebookPost {
+  companyId String? @map("company_id")
+  projectId String? @map("procore_project_id")
   id       String   @id @db.Uuid
   revision Int      @default(1)
   day      String   @db.VarChar(10)
@@ -1060,6 +1062,10 @@ model FacebookPost {
 }
 
 model FacebookPhoto {
+  companyId String? @map("company_id")
+  projectId String? @map("procore_project_id")
+  sourceId  String? @map("source_image_id")
+  photoDate String? @map("photo_date")
   id        String   @id
   name      String
   image     Bytes
@@ -1067,6 +1073,7 @@ model FacebookPhoto {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([createdAt, id])
+  @@index([companyId, projectId, createdAt, id])
   @@map("facebook_photos")
 }
 

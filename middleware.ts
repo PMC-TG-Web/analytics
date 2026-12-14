@@ -747,7 +747,8 @@ export const config = {
   // These are Netlify functions, not Next.js routes. Matching them here sends
   // NextResponse.next() through the Next.js handler and can produce a 404.
   // Each excluded function validates x-sync-secret before doing any work.
+  // planner-vision contains only public model/runtime assets. Project photos use the protected planner API.
   matcher: [
-    '/((?!api/background/(?:actuals-sync|nightly-structure-sync|change-order-approvals|commitment-maker-tasks|pm-dashboard-sync|calendar-sync|project-reconciliation|analytics-connection-check|qbo-bill-batch)/?$|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    '/((?!api/background/(?:actuals-sync|nightly-structure-sync|change-order-approvals|commitment-maker-tasks|pm-dashboard-sync|calendar-sync|project-reconciliation|analytics-connection-check|qbo-bill-batch)/?$|planner-vision/|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
   ],
 };

@@ -72,7 +72,7 @@ export async function waitForProcoreRequestPermit(companyId: string, lane: Proco
 }
 
 /** Capacity wrapper for legacy sync readers that need the raw Response headers. */
-export async function coordinatedProcoreFetch(url: string, options: RequestInit, companyId: string) {
+export async function coordinatedProcoreFetch(url: string, options: RequestInit, companyId: string, usagePath?: string) {
   const admission = await waitForProcoreRequestPermit(companyId, 'background');
   if (!admission.permit) {
     return Response.json({ message: `Procore rate limit cooldown is active until ${new Date(admission.retryAt).toISOString()}.`,
@@ -103,7 +103,7 @@ export async function coordinatedProcoreFetch(url: string, options: RequestInit,
     return response;
   } finally {
     await completeProcoreRequestPermit({ permit: admission.permit, observation, method: options.method || 'GET',
-      path: new URL(url).pathname, status,
+      path: usagePath || new URL(url).pathname, status,
     }).catch(() => console.warn('Procore sync request accounting could not be completed.'));
   }
 }

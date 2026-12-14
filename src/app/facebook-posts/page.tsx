@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { draftCaption, postAngles, postStatuses, shiftDay, validDay, weekStart, type FacebookPost } from '@/lib/facebookPosts';
 import PhotoLibrary from './PhotoLibrary';
+import ProjectPhotos from './ProjectPhotos';
 import { downloadPost, readJson } from './photos';
 import styles from './planner.module.css';
 
@@ -26,6 +27,7 @@ export default function FacebookPostsPage() {
   const [refresh, setRefresh] = useState(0);
   const [message, setMessage] = useState('');
   const [captionCandidate, setCaptionCandidate] = useState('');
+  const [libraryVersion, setLibraryVersion] = useState(0);
   useEffect(() => {
     let active = true;
     readJson<{ posts: FacebookPost[] }>(`/api/facebook-posts?week=${week}`).then(data => {
@@ -103,9 +105,20 @@ export default function FacebookPostsPage() {
         <fieldset disabled={busy} className={styles.fields}>
           <div className={styles.pair}><label>Planned date<input type="date" required min="2000-01-01" max="2099-12-31" value={edit.day} onChange={e => change('day', e.target.value)} /></label>
             <div><label htmlFor="post-angle">Post type</label><select id="post-angle" value={edit.angle} onChange={e => change('angle', e.target.value as FacebookPost['angle'])}>{postAngles.map(angle => <option key={angle}>{angle}</option>)}</select></div></div>
+          <ProjectPhotos key={edit.id + (edit.projectId || '') + edit.day} projectId={edit.projectId} onBusy={setBusy}
+            choose={(id, name) => {
+              if (id === edit.projectId) return true;
+              if (edit.projectId && (edit.caption || edit.photoIds.length || edit.notes || edit.topic) && !window.confirm('Change projects and clear the draft text and photos for the previous job?')) return false;
+              setEdit(previous => ({ ...previous, projectId: id, topic: (previous.projectId ? name : previous.topic || name).slice(0, 120),
+                ...(previous.projectId ? { notes: '', caption: '', photoIds: [], status: 'Draft' } : {}) }));
+              setDirty(true); setCaptionCandidate(''); setMessage(''); return true;
+            }} onApply={suggestion => {
+              setEdit(previous => ({ ...previous, ...suggestion, angle: 'Job update', status: 'Draft' }));
+              setDirty(true); setCaptionCandidate(''); setMessage('');
+            }} onImport={() => setLibraryVersion(n => n + 1)} />
           <label>Topic<input required maxLength={120} value={edit.topic} placeholder="e.g. Broom finish on the new walkway" onChange={e => change('topic', e.target.value)} /></label>
           <label>Details to include<textarea rows={2} maxLength={1500} value={edit.notes} placeholder="What should people know about the work or crew?" onChange={e => change('notes', e.target.value)} /></label>
-          <PhotoLibrary selected={edit.photoIds} onSelect={ids => change('photoIds', ids)} busy={busy} onBusy={setBusy} />
+          <PhotoLibrary key={(edit.projectId || '') + ':' + libraryVersion} projectId={edit.projectId} selected={edit.photoIds} onSelect={ids => change('photoIds', ids)} busy={busy} onBusy={setBusy} />
           <div className={styles.captionHead}><label htmlFor="fb-caption">Facebook caption</label>
             <button type="button" disabled={!edit.topic.trim()} onClick={() => {
               const suggested = draftCaption(edit.angle, edit.topic, edit.notes);

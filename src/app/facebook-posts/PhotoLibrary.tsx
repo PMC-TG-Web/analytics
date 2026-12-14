@@ -7,7 +7,8 @@ import { photoUrl, readJson, uploadCopy } from './photos';
 import styles from './planner.module.css';
 
 type LibraryPage = { photos: PhotoInfo[]; next: string | null };
-export default function PhotoLibrary({ selected, onSelect, busy, onBusy }: {
+export default function PhotoLibrary({ projectId, selected, onSelect, busy, onBusy }: {
+  projectId?: string;
   selected: string[]; onSelect: (ids: string[]) => void; busy: boolean; onBusy: (busy: boolean) => void;
 }) {
   const [library, setLibrary] = useState<PhotoInfo[]>([]);
@@ -17,14 +18,15 @@ export default function PhotoLibrary({ selected, onSelect, busy, onBusy }: {
   const [retry, setRetry] = useState(0);
   const [initialError, setInitialError] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const libraryUrl = '/api/facebook-posts/photos?' + (projectId ? new URLSearchParams({ projectId }).toString() : '');
   useEffect(() => {
     let active = true;
-    readJson<LibraryPage>('/api/facebook-posts/photos').then(page => {
+    readJson<LibraryPage>(libraryUrl).then(page => {
       if (active) { setLibrary(page.photos); setNext(page.next); setInitialError(false); setMessage(''); }
     }).catch(error => { if (active) { setMessage(error.message); setInitialError(true); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [retry]);
+  }, [retry, libraryUrl]);
 
   async function upload(files: File[]) {
     if (!files.length) return;
@@ -52,7 +54,7 @@ export default function PhotoLibrary({ selected, onSelect, busy, onBusy }: {
   async function older() {
     setLoading(true);
     try {
-      const page = await readJson<LibraryPage>(`/api/facebook-posts/photos?after=${next}`);
+      const page = await readJson<LibraryPage>(`${libraryUrl}&after=${next}`);
       setLibrary(previous => [...previous, ...page.photos.filter(photo => !previous.some(p => p.id === photo.id))]);
       setNext(page.next);
     } catch (error) { setMessage(error.message); }

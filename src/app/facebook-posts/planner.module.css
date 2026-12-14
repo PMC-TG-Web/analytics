@@ -46,6 +46,14 @@
 .fields { border: 0; padding: 0; display: grid; gap: 14px; margin-top: 18px; min-width: 0; }
 .fields :is(input:not([hidden]), select, textarea) { display: block; background: white; color: var(--ink); border: 1px solid #acbec3; border-radius: 6px; font-size: 16px; font-weight: 400; padding: 9px 10px; width: 100%; margin-top: 4px; }
 .fields textarea { resize: vertical; }
+.projectPhotos { border: 1px solid var(--line); background: #f5f8f7; border-radius: 9px; padding: 14px; }
+.projectPhotos h3 { margin-bottom: 8px; }
+.projectPhotos p, .projectPhotos figcaption { color: var(--muted); font-size: 14px; }
+.projectPhotos .suggestion { background: white; margin-top: 12px; }
+.projectMatches { display: grid; gap: 4px; margin-top: 5px; }
+.projectMatches button { text-align: left; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.picks img { width: 125px; height: 85px; object-fit: cover; border-radius: 5px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .library, .handoff { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 4px; }
 .library .row, .captionHead { flex-wrap: wrap; }

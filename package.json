@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "pages:generate": "node scripts/generateAppPageInventory.mjs",
-    "predev": "npm run pages:generate",
-    "prebuild": "npm run pages:generate",
+    "predev": "npm run pages:generate && node scripts/preparePlannerPhotoRuntime.mjs",
+    "prebuild": "npm run pages:generate && node scripts/preparePlannerPhotoRuntime.mjs",
     "preverify": "npm run pages:generate",
     "dev": "next dev --webpack",
     "build": "npm run verify:auth && node scripts/checkAuthRelease.mjs && node scripts/resolveFailedMigration.mjs && node scripts/migrateDeploy.mjs && prisma generate && next build",
@@ -36,6 +36,7 @@
     "jspdf": "4.2.1",
     "jspdf-autotable": "^5.0.7",
     "next": "16.3.0",
+    "onnxruntime-web": "1.22.0",
     "pdfjs-dist": "^5.4.296",
     "pg": "^8.20.0",
     "react": "19.2.3",

@@ -79,6 +79,9 @@ const nextConfig: NextConfig = {
         source,
         headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy("'self'") }],
       })),
+      { source: "/planner-vision/worker-v1.mjs", headers: [
+        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'" },
+      ] },
     ];
   },
 };

@@ -105,7 +105,7 @@ export default function FacebookPostsPage() {
         <fieldset disabled={busy} className={styles.fields}>
           <div className={styles.pair}><label>Planned date<input type="date" required min="2000-01-01" max="2099-12-31" value={edit.day} onChange={e => change('day', e.target.value)} /></label>
             <div><label htmlFor="post-angle">Post type</label><select id="post-angle" value={edit.angle} onChange={e => change('angle', e.target.value as FacebookPost['angle'])}>{postAngles.map(angle => <option key={angle}>{angle}</option>)}</select></div></div>
-          <ProjectPhotos key={edit.id + (edit.projectId || '') + edit.day} projectId={edit.projectId} onBusy={setBusy}
+          <ProjectPhotos key={edit.id + (edit.projectId || '') + edit.day} projectId={edit.projectId}
             choose={(id, name) => {
               if (id === edit.projectId) return true;
               if (edit.projectId && (edit.caption || edit.photoIds.length || edit.notes || edit.topic) && !window.confirm('Change projects and clear the draft text and photos for the previous job?')) return false;

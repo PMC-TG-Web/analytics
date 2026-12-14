@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { validProcoreId, type PhotoInfo } from './facebookPosts.ts';
 
-export const photoBatchSize = 6;
+export { projectPhotoTransferSize as photoBatchSize } from './plannerProjectReview.ts';
 export type ProjectPhoto = PhotoInfo & { photoDate: string | null };
 export type ProjectPhotoBatch = { photos: ProjectPhoto[]; hasMore: boolean; skipped: number; savedOnly?: boolean };
 
@@ -33,7 +33,10 @@ async function readMedia(source: string, fetchProcoreFile: FetchFile) {
     const options: RequestInit = { redirect: 'manual', cache: 'no-store', signal };
     const authenticated = hop === 0 && /^(?:us\d+|eu\d+|au\d+|ca\d+|api|app)\.procore\.com$/.test(url.hostname) && url.pathname.startsWith('/fas/');
     const response = authenticated ? await fetchProcoreFile(url.href, options) : await fetch(url, options);
-    if (response.status === 429) { await response.body?.cancel(); throw Object.assign(new Error('Procore is busy.'), { status: 429 }); }
+    if (response.status === 429) {
+      await response.body?.cancel();
+      throw Object.assign(new Error('Procore is busy.'), { status: 429, retryAfter: Number(response.headers.get('retry-after')) || undefined });
+    }
     if (response.status >= 300 && response.status < 400 && response.headers.has('location')) {
       url = new URL(response.headers.get('location')!, url);
       await response.body?.cancel(); continue;

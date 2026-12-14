@@ -4,7 +4,9 @@ export const photoUrl = (id: string, thumb = false) => `/api/facebook-posts/phot
 export async function readJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { cache: 'no-store', ...init });
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body) throw new Error(body?.error || 'Could not reach the planner. Try again.');
+  if (!response.ok || !body) throw Object.assign(new Error(body?.error || 'Could not reach the planner. Try again.'), {
+    status: response.status, retryAfter: Number(response.headers.get('retry-after')) || undefined,
+  });
   return body;
 }
 export async function uploadCopy(file: File) {

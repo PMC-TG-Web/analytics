@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { NextRequest, NextResponse } from 'next/server.js';
+import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server.js';
 import * as permissionRoutes from '../src/lib/permissionRoutes.js';
 import { expandAssignedPermissions } from '../src/lib/permissions.ts';
 import * as csrf from '../src/lib/csrfProtection.ts';
@@ -98,6 +99,7 @@ function harness({
   });
   return {
     calls,
+    config: module.exports.config,
     run(path, { method = 'GET', headers = {} } = {}) {
       return module.exports.middleware(new NextRequest(`${origin}${path}`, {
         method,
@@ -114,6 +116,20 @@ function harness({
 function assertPassed(response, label) {
   assert.equal(response.headers.get('x-middleware-next'), '1', label);
 }
+
+test('both middleware entry points serve the public visual model and guard project photos', () => {
+  const entry = ts.transpileModule(fs.readFileSync('src/middleware.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const exports = {};
+  vm.runInNewContext(entry.outputText, { exports, require: () => ({}) });
+  for (const config of [exports.config, harness().config]) {
+    const matches = url => unstable_doesMiddlewareMatch({ config, url });
+    assert.equal(matches('/planner-vision/worker-v1.mjs'), false);
+    assert.equal(matches('/planner-vision/job-photos-v1.onnx'), false);
+    assert.equal(matches('/api/facebook-posts/photos'), true);
+  }
+});
 
 test('page-specific lookups work without granting full employee or project access', async () => {
   for (const [permission, allowed, denied] of [

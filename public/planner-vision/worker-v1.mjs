@@ -38,10 +38,12 @@ async function cachedScore(id, value) {
   if (!db) return null;
   return new Promise(resolve => {
     try {
-      const store = db.transaction('scores', value ? 'readwrite' : 'readonly').objectStore('scores');
+      const transaction = db.transaction('scores', value ? 'readwrite' : 'readonly');
+      const store = transaction.objectStore('scores');
       const request = value ? store.put(value) : store.get(id);
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
+      // A worker can be terminated as soon as it reports its last score.
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = transaction.onerror = () => resolve(null);
     } catch { resolve(null); }
   });
 }

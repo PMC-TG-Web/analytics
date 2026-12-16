@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
+import { readBanquetEmployeeFile } from '../src/lib/banquetEmployeeUpload.ts';
 import {
   nextOpenItem, parseBanquetAction, parseBanquetYear, parseEmployeeFile, parseHireDate, rankVotingResults, banquetExportRows, newAuctionWinner,
 } from '../src/lib/banquetBucks.ts';
@@ -25,6 +27,47 @@ test('employee file reports invalid lines and case-insensitive duplicate names w
   assert.equal(errors.length, 4);
   assert.match(errors[0], /^Line 2: PAT smith is listed more than once/);
   assert.match(errors[1], /^Line 3: needs at least a name and bucks/);
+});
+
+test('the banquet workbook uses named starting points even when games, formula totals and notes move', async () => {
+  for (const bookType of ['xlsx', 'xls']) {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['Available Banquet Bucks', 'Concrete Unscramble Challenge', 'Name', 'Banquet Beginning Points', 'Rebar Pieces Competition', 'Notes'],
+      [135, 10, 'Example One', 100, 25, ''],
+      [0, '', 'Example Two', 0, '', 'New employee'],
+    ]);
+    sheet.A2.f = 'B2+D2+E2';
+    XLSX.utils.book_append_sheet(book, sheet, 'Banquet');
+    const bytes = XLSX.write(book, { type: 'buffer', bookType });
+    const result = await readBanquetEmployeeFile(new File([bytes], `roster.${bookType}`));
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.bucksColumn, 'Banquet Beginning Points');
+    assert.deepEqual(result.participants.map(p => [p.name, p.bucks]), [['Example One', 100], ['Example Two', 0]]);
+    assert.ok(parseBanquetAction({ type: 'importParticipants', participants: result.participants }));
+  }
+});
+
+test('CSV imports follow headers, accept whole-dollar currency and report missing or invalid values', () => {
+  const csv = 'Employee Name,Extra,Banquet Bucks,Hire Date\nDemo,400,"$1,250.00",2/29/2024\nBad date,10,25,2/30/2024\nMissing bucks,200,,';
+  const result = parseEmployeeFile(csv);
+  assert.deepEqual(result.participants, [{ name: 'Demo', hireDate: '2024-02-29', yearsEmployed: null, bucks: 1250 }]);
+  assert.equal(result.errors.length, 2);
+  assert.equal(parseEmployeeFile('Employee Johnson,10').participants.length, 1);
+  assert.match(parseEmployeeFile('Name,Game\nDemo,500').errors[0], /Banquet Beginning Points/);
+});
+
+test('banquet competitions can be awarded, undone and exported independently', () => {
+  const games = { concreteUnscramble: { amount: 25, source: 'manual' }, rebarPieces: { amount: 50, source: 'manual' } };
+  for (const game of Object.keys(games)) {
+    for (const action of [{ type: 'awardGame', amount: games[game].amount }, { type: 'undoGame' }]) {
+      const input = { ...action, participantId: 'test', game };
+      assert.deepEqual(parseBanquetAction(input), input);
+    }
+  }
+  const [row] = banquetExportRows([{ name: 'Example', games, items: [], yearsEmployed: null, bucks: 75 }]);
+  assert.equal(row['Concrete Unscramble Challenge'], 25);
+  assert.equal(row['Rebar Pieces Competition'], 50);
 });
 
 test('hire dates and years are validated strictly', () => {

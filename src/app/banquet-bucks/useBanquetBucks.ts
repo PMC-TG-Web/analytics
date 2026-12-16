@@ -14,6 +14,7 @@ export function useBanquetBucks() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [message, setMessage] = useState('');
   const savingRef = useRef(false);
   const yearRef = useRef(year);
@@ -36,10 +37,10 @@ export function useBanquetBucks() {
     try {
       const response = await fetch(`/api/banquet-bucks?year=${requested}`, { cache: 'no-store' });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || 'Unable to load Banquet Bucks.');
-      if (version === requestVersion.current && requested === yearRef.current && !savingRef.current) { setState(body); setError(''); }
+      if (!response.ok || body?.year !== requested || !Array.isArray(body.participants)) throw new Error(body?.error || 'Unable to load Banquet Bucks. Refresh and try again.');
+      if (version === requestVersion.current && requested === yearRef.current && !savingRef.current) { setState(body); setLoadError(''); }
     } catch (reason) {
-      if (version === requestVersion.current && !quiet) setError(reason instanceof Error ? reason.message : 'Unable to load Banquet Bucks.');
+      if (version === requestVersion.current && !quiet) setLoadError(reason instanceof Error ? reason.message : 'Unable to load Banquet Bucks.');
     } finally {
       const remaining = (activeReads.current.get(requested) ?? 1) - 1;
       if (remaining) activeReads.current.set(requested, remaining);
@@ -54,6 +55,7 @@ export function useBanquetBucks() {
     setState(null);
     setMessage('');
     setError('');
+    setLoadError('');
     const url = new URL(window.location.href);
     if (url.searchParams.get('year') !== String(year)) {
       url.searchParams.set('year', String(year));
@@ -87,6 +89,7 @@ export function useBanquetBucks() {
     savingRef.current = true;
     setSaving(true);
     setMessage('');
+    setError('');
     try {
       const response = await fetch('/api/banquet-bucks', {
         method: 'POST',
@@ -94,8 +97,8 @@ export function useBanquetBucks() {
         body: JSON.stringify({ year: requestedYear, action }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setError(body.error || 'Unable to save the change.');
+      if (!response.ok || body?.state?.year !== requestedYear || !Array.isArray(body.state.participants)) {
+        setError(body?.error || 'Unable to confirm the change. Refresh to check the saved roster.');
         return false;
       }
       ++requestVersion.current;
@@ -103,6 +106,7 @@ export function useBanquetBucks() {
         setState(body.state);
         setMessage(body.message || 'Saved.');
         setError('');
+        setLoadError('');
       }
       channelRef.current?.postMessage({ year: requestedYear });
       return true;
@@ -116,5 +120,5 @@ export function useBanquetBucks() {
     }
   }, []);
 
-  return { year, setYear, state, loading, saving, error, message, setError, reload, run };
+  return { year, setYear, state, loading, saving, error: error || loadError, message, setError, reload, run };
 }

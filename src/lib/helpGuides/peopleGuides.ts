@@ -268,7 +268,7 @@ export const peopleGuides = [
     ],
   }),
   defineGuide('banquet-bucks', {
-    updated: '2026-12-03',
+    updated: '2026-12-16',
     purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
     steps: [
       { title: 'Choose the banquet year', body: [
@@ -277,9 +277,9 @@ export const peopleGuides = [
         'The Points Table, Auction and Voting pages use the same selected year when you follow their links.',
       ] },
       { title: 'Load the employees', body: [
-        'Press **Upload employee file** and choose a CSV file with the columns Employee Name, Hire Date, Years and Banquet Bucks. A file with only a name and bucks also works.',
-        'A first line of column headings is skipped. Hire dates can be written month/day/year or year-month-day.',
-        'You are asked to confirm before the file replaces the year’s list. Replacing the list clears that year’s awards, auction items and votes.',
+        'Press **Upload Employee File** and choose an Excel workbook (.xlsx or .xls), CSV or text file. For Excel, put the roster on the first visible worksheet. Use Name and Banquet Beginning Points for the annual banquet workbook. The upload uses those starting points when the sheet also includes Available Banquet Bucks.',
+        'The standard Employee Name, Hire Date, Years and Banquet Bucks columns also work, as do two columns with just a name and bucks. Starting balances must be whole numbers.',
+        'Review the filename, employee count and any problem rows. Press **Load employees** for the displayed year to replace its roster and clear its awards, auction items and votes. Press **Cancel** to keep the saved roster.',
         'To add one person, fill in **Add participant** at the bottom and press **Add participant**.',
       ] },
       { title: 'Award game winnings', body: [
@@ -310,7 +310,7 @@ export const peopleGuides = [
     ],
     terms: [
       ['Banquet Bucks', 'Play money for the banquet. The starting amount comes from the employee file.'],
-      ['Game winnings', 'Bucks won in MVP, Most Motivating, Most Organized, Most Safety Minded, Most Humorous, Word Search and Yardage.'],
+      ['Game winnings', 'Bucks awarded for MVP, Most Motivating, Most Organized, Most Safety Minded, Most Humorous, Concrete Word Search, Concrete Yardage, Concrete Unscramble Challenge and Rebar Pieces Competition.'],
       ['Voting payout', 'The top five in each voting category receive 125, 100, 75, 50 and 25 bucks. People with the same number of votes share a place and the same payout.'],
       ['Item #', 'The number of the auction item being sold. Item numbers are unique within a year.'],
     ],

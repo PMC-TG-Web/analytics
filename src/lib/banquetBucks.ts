@@ -9,6 +9,8 @@ export const BANQUET_GAMES = [
   { key: 'humorous', label: 'Most Humorous' },
   { key: 'wordSearch', label: 'Concrete Word Search' },
   { key: 'yardage', label: 'Concrete Yardage' },
+  { key: 'concreteUnscramble', label: 'Concrete Unscramble Challenge' },
+  { key: 'rebarPieces', label: 'Rebar Pieces Competition' },
 ] as const;
 export type BanquetGame = typeof BANQUET_GAMES[number]['key'];
 
@@ -212,11 +214,11 @@ export function nextOpenItem(from: number, awarded: Iterable<number>): number {
   return next;
 }
 
-export type EmployeeFileResult = { participants: ParticipantInput[]; errors: string[] };
+export type EmployeeFileResult = { participants: ParticipantInput[]; errors: string[]; bucksColumn?: string };
 
 /** Splits one line on commas or tabs (honoring double quotes); lines with neither split on runs of 2+ spaces. */
 function splitEmployeeLine(line: string): string[] {
-  const delimiter = line.includes('\t') && !line.includes(',') ? '\t' : line.includes(',') ? ',' : null;
+  const delimiter = line.includes('\t') ? '\t' : line.includes(',') ? ',' : null;
   if (!delimiter) return line.split(/ {2,}/).map(part => part.trim());
   const parts: string[] = [];
   let current = '', quoted = false;
@@ -236,24 +238,41 @@ function splitEmployeeLine(line: string): string[] {
  * or simply `Name, Bucks`. Commas, tabs or runs of spaces separate columns.
  */
 export function parseEmployeeFile(content: string): EmployeeFileResult {
-  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
+  return parseEmployeeRows(content.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/).map(splitEmployeeLine));
+}
+
+export function parseEmployeeRows(rows: string[][]): EmployeeFileResult {
   const participants: ParticipantInput[] = [];
   const errors: string[] = [];
   const seen = new Set<string>();
-  const first = lines.findIndex(line => line.trim());
-  const heading = first >= 0 && /name|employee/i.test(lines[first]) ? first : -1;
-  lines.forEach((raw, index) => {
-    const line = raw.trim();
-    if (!line || index === heading) return;
-    const parts = splitEmployeeLine(line);
+  const first = rows.findIndex(row => row.some(cell => cell.trim()));
+  const headers = (rows[first] ?? []).map(cell => cell.trim().toLowerCase());
+  const nameIndex = headers.findIndex(cell => ['employee name', 'name', 'employee'].includes(cell));
+  const hasHeader = nameIndex >= 0;
+  const bucksIndex = ['banquet beginning points', 'banquet bucks', 'initial bucks', 'bucks', 'available banquet bucks']
+    .map(label => headers.indexOf(label)).find(index => index >= 0);
+  if (hasHeader && bucksIndex === undefined) {
+    return { participants, errors: ['Include a Banquet Beginning Points or Banquet Bucks column in the employee file.'] };
+  }
+  const dateIndex = headers.indexOf('hire date');
+  const yearsIndex = headers.findIndex(cell => ['years', 'years employed', '# of years'].includes(cell));
+  const standardLayout = nameIndex === 0 && dateIndex === 1 && yearsIndex === 2 && bucksIndex === 3;
+  rows.forEach((parts, index) => {
+    if (!parts.some(cell => cell.trim()) || (hasHeader && index === first)) return;
     const lineNumber = `Line ${index + 1}`;
     if (parts.length < 2) { errors.push(`${lineNumber}: needs at least a name and bucks.`); return; }
-    const bucksText = parts[parts.length - 1].replace(/[$,]/g, '');
-    const bucks = /^\d+$/.test(bucksText) ? Number(bucksText) : NaN;
-    const hireDate = parts.length >= 4 ? parseHireDate(parts[1]) : null;
-    const years = parts.length >= 4 && parts[2] !== '' ? Number(parts[2]) : null;
-    const participant = parseParticipantInput({ name: parts[0], hireDate, yearsEmployed: Number.isFinite(years) ? years : null, bucks });
-    if (!participant) { errors.push(`${lineNumber}: name or bucks is missing or invalid.`); return; }
+    // Original text files can mix Name,Bucks lines with the standard four-column layout.
+    const named = hasHeader && !(standardLayout && parts.length === 2);
+    const bucksText = (parts[named ? bucksIndex : parts.length - 1] ?? '').trim();
+    const bucks = /^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(bucksText) ? Number(bucksText.replace(/[$,]/g, '')) : NaN;
+    const dateText = parts[named ? dateIndex : parts.length >= 4 ? 1 : -1];
+    const yearsText = parts[named ? yearsIndex : parts.length >= 4 ? 2 : -1];
+    const participant = parseParticipantInput({
+      name: parts[named ? nameIndex : 0], bucks,
+      hireDate: dateText && dateText !== '-' ? dateText : null,
+      yearsEmployed: yearsText && yearsText !== '-' ? Number(yearsText) : null,
+    });
+    if (!participant) { errors.push(`${lineNumber}: check the name, whole-number bucks, hire date and years.`); return; }
     const key = participantNameKey(participant.name);
     if (seen.has(key)) { errors.push(`${lineNumber}: ${participant.name} is listed more than once.`); return; }
     seen.add(key);
@@ -263,7 +282,7 @@ export function parseEmployeeFile(content: string): EmployeeFileResult {
     errors.push(`Only the first ${MAX_PARTICIPANTS} employees can be imported.`);
     participants.length = MAX_PARTICIPANTS;
   }
-  return { participants, errors };
+  return { participants, errors, bucksColumn: hasHeader ? rows[first][bucksIndex] : undefined };
 }
 
 export function banquetExportRows(participants: readonly BanquetParticipant[]) {

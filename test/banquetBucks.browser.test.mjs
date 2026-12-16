@@ -2,10 +2,63 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import * as XLSX from 'xlsx';
 
 const enabled = process.env.BANQUET_BUCKS_BROWSER_TEST === '1';
 const base = process.env.BANQUET_BUCKS_TEST_URL || 'http://localhost:3000';
 const screenshotDirectory = process.env.BANQUET_BUCKS_SCREENSHOTS;
+
+test('employee workbook previews before replacement and shows a failed save through the next poll', { skip: !enabled, timeout: 60_000 }, async () => {
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext();
+  let state = { year: 2026, years: [2026], nextAuctionItem: 1, updatedAt: null, participants: [] };
+  const posts = [];
+  await context.route('**/api/banquet-bucks?*', route => route.fulfill({ json: state }));
+  await context.route('**/api/banquet-bucks', async route => {
+    const { year, action } = route.request().postDataJSON();
+    posts.push({ year, action });
+    if (posts.length === 1) return route.fulfill({ status: 503, json: { error: 'Save temporarily unavailable.' } });
+    state = { ...state, participants: action.participants.map((p, index) => ({ ...p, id: String(index), games: {}, votes: {}, items: [] })) };
+    await route.fulfill({ json: { state, message: 'Loaded 1 employee.' } });
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}/banquet-bucks?year=2026`);
+    await page.getByText('No employees loaded for 2026').waitFor();
+    const picker = page.getByLabel('Upload employee file');
+    const review = page.getByRole('region', { name: 'Review employee file' });
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+      ['Name', 'Banquet Beginning Points', 'Rebar Pieces Competition', 'Available Banquet Bucks'],
+      ['Roster Example', 200, 20, 220],
+    ]), 'Banquet');
+    const file = { name: 'banquet.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) };
+    await picker.setInputFiles(file);
+    await review.getByText(/1 employees? ready for 2026 using Banquet Beginning Points/).waitFor();
+    await review.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(await review.count(), 0);
+    assert.equal(posts.length, 0);
+    await picker.setInputFiles(file);
+    const load = review.getByRole('button', { name: 'Load employees for 2026' });
+    await load.click();
+    const error = page.getByRole('alert').filter({ hasText: 'Save temporarily unavailable.' });
+    await error.waitFor();
+    await page.waitForResponse(response => response.url().includes('/api/banquet-bucks?year='));
+    assert.ok(await error.isVisible());
+    await load.click();
+    await page.getByRole('row').filter({ hasText: 'Roster Example' }).waitFor();
+    assert.equal(await review.count(), 0);
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[1], { year: 2026, action: { type: 'importParticipants', participants: [{ name: 'Roster Example', bucks: 200, hireDate: null, yearsEmployed: null }] } });
+    for (const game of ['Concrete Unscramble Challenge', 'Rebar Pieces Competition']) {
+      assert.ok(await page.getByRole('columnheader', { name: game }).isVisible());
+      assert.ok(await page.getByTitle(`${game} bucks for Roster Example`).isVisible());
+    }
+  } finally {
+    await browser.close();
+  }
+});
 
 async function checkBoard(page, count) {
   const list = page.getByRole('list', { name: 'Employee balances' });

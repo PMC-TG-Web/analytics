@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
-  BANQUET_GAMES, banquetExportRows, currentBanquetYear, formatHireDate, parseEmployeeFile, parseParticipantInput,
+  BANQUET_GAMES, banquetExportRows, currentBanquetYear, formatHireDate, parseParticipantInput, type EmployeeFileResult,
 } from '@/lib/banquetBucks';
+import { readBanquetEmployeeFile } from '@/lib/banquetEmployeeUpload';
 import AmountButton from './AmountButton';
 import FullscreenButton from './FullscreenButton';
 import ProjectorBalances from './ProjectorBalances';
@@ -17,6 +18,8 @@ export default function BanquetBucksPage() {
   const pageRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState('');
   const [projectorView, setProjectorView] = useState(false);
+  const [readingFile, setReadingFile] = useState('');
+  const [review, setReview] = useState<(EmployeeFileResult & { filename: string; year: number }) | null>(null);
   const [newParticipant, setNewParticipant] = useState({ name: '', hireDate: '', yearsEmployed: '', bucks: '' });
 
   const participants = useMemo(() => state?.participants ?? [], [state]);
@@ -29,18 +32,30 @@ export default function BanquetBucksPage() {
   const totalBucks = participants.reduce((sum, participant) => sum + participant.bucks, 0);
   const yearChoices = [...new Set([...(state?.years ?? []), currentBanquetYear(), currentBanquetYear() + 1, year])].sort((a, b) => b - a);
 
-  const upload = (event: ChangeEvent<HTMLInputElement>) => {
+  const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    void file.text().then(content => {
-      const { participants: rows, errors } = parseEmployeeFile(content);
-      if (!rows.length) return setError(errors[0] || 'No employees were found in that file.');
-      const problems = errors.length ? `\n\n${errors.length} line(s) will be skipped:\n${errors.slice(0, 5).join('\n')}${errors.length > 5 ? '\n…' : ''}` : '';
-      if (confirm(`Replace the ${participants.length} participants for ${year} with ${rows.length} from ${file.name}? All awards, auction items and votes for ${year} will be cleared.${problems}`)) {
-        void run({ type: 'importParticipants', participants: rows });
-      }
-    });
+    setReview(null);
+    setReadingFile(file.name);
+    setError('');
+    try {
+      const result = await readBanquetEmployeeFile(file);
+      setReview({ ...result, filename: file.name, year });
+    } catch (reason) {
+      const detail = reason instanceof Error ? reason.message : 'Try saving the file again in Excel.';
+      setError(`Could not read ${file.name}. ${detail}`);
+    } finally {
+      setReadingFile('');
+    }
+  };
+
+  const loadEmployees = async () => {
+    if (!review || review.year !== year || !review.participants.length) return;
+    if (await run({ type: 'importParticipants', participants: review.participants })) {
+      setReview(null);
+      setSearch('');
+    }
   };
 
   const exportExcel = async () => {
@@ -75,7 +90,7 @@ export default function BanquetBucksPage() {
     <div className={styles.toolbar}>
       <label className={styles.toolbarField}>Banquet year
         <select aria-label="Banquet year" className={`${styles.toolbarInput} ${styles.yearSelect}`} value={year}
-          onChange={event => setYear(Number(event.target.value))} disabled={saving}>
+          onChange={event => { setReview(null); setYear(Number(event.target.value)); }} disabled={saving || !!readingFile}>
           {yearChoices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
         </select>
       </label>
@@ -87,7 +102,7 @@ export default function BanquetBucksPage() {
       <Link href={`/banquet-bucks/voting?year=${year}`} className={`${styles.button} ${styles.purple}`}>🗳️ Go to Voting</Link>
       <button className={`${styles.button} ${styles.teal}`} onClick={() => void exportExcel()} disabled={!participants.length}>📥 Download Excel</button>
       <label className={`${styles.button} ${styles.upload}`}>📁 Upload Employee File
-        <input type="file" accept=".csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving} />
+        <input type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving || !!readingFile} />
       </label>
       <button className={`${styles.button} ${styles.red}`} disabled={saving || !participants.length}
         onClick={() => { if (confirm(`Delete ALL ${year} participants, awards, auction items and votes? This cannot be undone.`)) void run({ type: 'resetEvent' }); }}>
@@ -101,8 +116,24 @@ export default function BanquetBucksPage() {
     </div>
 
     <div aria-live="polite" className={styles.status}>
-      {error ? <p role="alert" className={styles.error}>{error}</p> : message ? <p className={styles.success}>{message}</p> : saving ? <p>Saving…</p> : null}
+      {error ? <p role="alert" className={styles.error}>{error}</p> : readingFile ? <p>Reading {readingFile}…</p> : saving ? <p>Saving…</p> : message && !review ? <p className={styles.success}>{message}</p> : null}
     </div>
+
+    {!projectorView && review && review.year === year && <section className={`${styles.section} ${styles.importReview}`} aria-label="Review employee file" aria-live="polite">
+      <h2>{review.filename}</h2>
+      {review.participants.length ? <>
+        <p>{review.participants.length} {review.participants.length === 1 ? 'employee' : 'employees'} ready for {year}{review.bucksColumn && <> using <strong>{review.bucksColumn}</strong></>}.</p>
+        <p>Loading this file replaces the {year} roster and clears its awards, auction items and votes.</p>
+      </> : <p role="alert">No employees could be loaded. Check that the file includes employee names and whole-number bucks.</p>}
+      {review.errors.length > 0 && <ul className={styles.error}>{review.errors.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
+      <div className={styles.reviewActions}>
+        {review.participants.length > 0 && <button type="button" className={`${styles.button} ${styles.green}`} disabled={saving || state?.year !== year}
+          onClick={loadEmployees}>Load employees for {year}</button>}
+        <button type="button" className={`${styles.button} ${styles.blue}`} onClick={() => setReview(null)} disabled={saving}>
+          {review.participants.length ? 'Cancel' : 'Dismiss'}
+        </button>
+      </div>
+    </section>}
 
     <WinnerAnnouncement key={year} state={state?.year === year ? state : null} />
 
@@ -111,7 +142,7 @@ export default function BanquetBucksPage() {
         {loading ? 'Loading the employee list…' : 'The saved list could not be loaded. Press Refresh to try again.'}
       </div> : !participants.length ? <div className={styles.emptyState}>
         <strong>No employees loaded for {year}</strong>
-        <span>Upload an employee CSV to start. Data saved in the old browser app is not copied into the Analytics database automatically.</span>
+        <span>Choose Upload Employee File to load an Excel, CSV or text roster.</span>
       </div> : projectorView ? <ProjectorBalances participants={sortedParticipants} /> : !visible.length ? <div className={styles.emptyState} role="status">No employee matches that search.</div> :
       <div className={styles.tableScroll}>
       <table className={styles.table}>

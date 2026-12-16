@@ -184,6 +184,18 @@
 .error { color: #9b1c1c; }
 .success { color: #176232; }
 
+.importReview {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+
+.importReview h2 { font-weight: 700; }
+.importReview ul { max-height: 8rem; overflow: auto; }
+.reviewActions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .section {
   position: relative;
   margin-bottom: 15px;

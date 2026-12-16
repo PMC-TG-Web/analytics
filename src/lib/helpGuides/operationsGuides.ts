@@ -98,10 +98,11 @@ export const operationsGuides = [
     ],
   }),
   defineGuide('crew-scorecard', {
-    updated: '2026-12-03',
-    purpose: 'Use this page to review one week of field records for each person who entered them: hours, jobs, concrete used, rebar, and how the concrete pace compares with the estimate. It also points out records that look incomplete. This read-only preview opens only on a computer running the app locally for development, not on the live site. You also need permission for the Crew Scorecard page, which normally comes with Analytics access.',
+    updated: '2026-12-16',
+    purpose: 'Use this read-only report to review one week of field records for each person who entered them: hours, jobs, concrete used, rebar, and how the concrete pace compares with the estimate. It also points out records that look incomplete. This private rollout is limited to Todd’s account and still requires Crew Scorecard page permission.',
     steps: [
       { title: 'Pick the week', body: [
+        'Choose **Crew Scorecard** in the main navigation.',
         'The page opens on the current week. A week runs Monday through Sunday.',
         'Use **Previous**, **Next**, **This week** or the **Week of** date box. Any date you pick moves to the Monday of its week. Future weeks cannot be chosen.',
         'Under the dates the page says **Week in progress** or **Completed calendar week**.',
@@ -155,7 +156,7 @@ export const operationsGuides = [
       '**No saved field activity for this week.** means nothing is saved for that week. Try the previous week or check that Procore records have reached the app. It does not prove the crews were idle.',
       'Records look out of date: compare the latest work dates beside **Read** with what you expect, then check Procore.',
       'If loading fails, the page shows **Scorecard unavailable** with a **Retry** button and no partial totals.',
-      'If the page does not open at all, you are not on a local development computer or your account lacks the permission.',
+      'If **Crew Scorecard** is missing from the navigation, check that you are signed in with the account included in the private rollout and that its Crew Scorecard page access has not been removed.',
     ],
   }),
   defineGuide('home', {

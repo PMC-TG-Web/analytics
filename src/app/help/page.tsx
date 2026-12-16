@@ -52,7 +52,7 @@ export default function HelpDirectoryPage() {
   }, [loading, user?.email, retry]);
 
   const accessible = useMemo(() => ready && permissionState.status === 'ready'
-    ? HELP_GUIDE_SUMMARIES.filter((guide) => canAccessHelpGuide(permissionState.permissions, guide))
+    ? HELP_GUIDE_SUMMARIES.filter((guide) => canAccessHelpGuide(permissionState.permissions, guide, permissionState.email))
     : [], [permissionState, ready]);
 
   const visibleGroups = useMemo(() => {

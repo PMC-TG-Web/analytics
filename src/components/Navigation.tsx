@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { canAccessSubcontractAllocation, isSubcontractAllocationPath } from "@/lib/subcontractAllocationAccess";
 import { canAccessPayroll } from "@/lib/payrollAccess";
+import { canAccessCrewScorecard } from "@/lib/crewScorecardAccess";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { expandAssignedPermissions, USER_PERMISSIONS } from "@/lib/permissions";
 import { canAccessNavigationLink, createNavigationPermissionRefresh } from "@/lib/navigationPermissions";
-import { isLocalDeveloperRequest } from "@/lib/developerIdentity";
 
 const AUTH_LOGOUT_SIGNAL_KEY = "analytics-auth-logout";
 const AUTH_LOGOUT_SIGNAL_CHANNEL = "analytics-auth-logout";
@@ -20,7 +20,6 @@ interface NavLink {
   label: string;
   page: string;
   fallbackPage?: string;
-  localOnly?: boolean;
 }
 
 const navLinks: NavLink[] = [
@@ -34,7 +33,7 @@ const navLinks: NavLink[] = [
   { href: "/wip", label: "WIP", page: "wip" },
   { href: "/steel-needs", label: "Steel needs", page: "steel-needs" },
   { href: "/crew-management", label: "Crew Management", page: "crew-management" },
-  { href: "/crew-scorecard", label: "Crew Scorecard", page: "analytics", localOnly: true },
+  { href: "/crew-scorecard", label: "Crew Scorecard", page: "analytics" },
   { href: "/estimating-tools", label: "Estimating", page: "estimating-tools" },
   { href: "/constants", label: "Constants", page: "constants" },
   { href: "/employees", label: "Employees", page: "employees" },
@@ -90,11 +89,6 @@ export default function Navigation({
   const menuId = useId();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [permissionRead, setPermissionRead] = useState<{ email: string; failed: boolean } | null>(null);
-  const [localPreview, setLocalPreview] = useState(false);
-
-  useEffect(() => {
-    setLocalPreview(isLocalDeveloperRequest({ nextUrl: { hostname: window.location.hostname } }));
-  }, []);
 
   useEffect(() => {
     if (!compactAuctionNavigation || !mobileMenuOpen) return;
@@ -197,14 +191,16 @@ export default function Navigation({
   const permissionsFailed = permissionsLoaded && permissionRead?.failed === true;
 
   const canAccessLink = (link: NavLink) => (!isSubcontractAllocationPath(link.href) || canAccessSubcontractAllocation(user?.email))
-    && (link.href !== '/accounting/pay-stubs' || canAccessPayroll(user?.email)) && canAccessNavigationLink(link, {
+    && (link.href !== '/accounting/pay-stubs' || canAccessPayroll(user?.email))
+    && (link.href !== '/crew-scorecard' || canAccessCrewScorecard(user?.email))
+    && canAccessNavigationLink(link, {
     email: user?.email,
     permissions: currentPermissions,
     loaded: permissionsLoaded,
     failed: permissionsFailed,
   });
 
-  const visibleNavLinks = navLinks.filter(link => (!link.localOnly || localPreview) && canAccessLink(link));
+  const visibleNavLinks = navLinks.filter(canAccessLink);
   const visibleScheduleLinks = scheduleLinks.filter(canAccessLink);
 
   const renderNavLink = (link: NavLink) => {

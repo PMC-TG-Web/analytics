@@ -6,17 +6,16 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
 
 const enabled = process.env.NAVIGATION_PERMISSIONS_BROWSER_TEST === '1';
-const email = 'operator@example.test';
-
-test('navigation hides restricted links during slow sign-in, failures and revocation, then recovers', { skip: !enabled, timeout: 120_000 }, async () => {
+for (const owner of [false, true]) test(`navigation keeps access scoped through refreshes for ${owner ? 'the scorecard account' : 'another account'}`, { skip: !enabled, timeout: 120_000 }, async () => {
   // Exercise the real component and auth/permission helpers in an isolated browser fixture.
+  const email = owner ? 'todd@pmcdecor.com' : 'operator@example.test';
   const require = createRequire(import.meta.url);
   const esbuild = require(process.env.WIP_TEST_ESBUILD || path.join(process.env.APPDATA, 'npm/node_modules/netlify-cli/node_modules/esbuild/lib/main.js'));
   const entry = `import React from 'react'; import {createRoot} from 'react-dom/client'; import Navigation from ${JSON.stringify(path.resolve('src/components/Navigation.tsx'))}; createRoot(document.getElementById('root')).render(<Navigation forceRender/>);`;
   const built = await esbuild.build({
     stdin: { contents: entry, resolveDir: process.cwd(), loader: 'tsx' },
     write: false, bundle: true, platform: 'browser', jsx: 'automatic',
-    define: { 'process.env.NODE_ENV': '"test"' },
+    define: { 'process.env.NODE_ENV': '"production"' },
     plugins: [{ name: 'navigation-framework-fixture', setup(build) {
       build.onResolve({ filter: /^next\/(link|navigation)$/ }, args => ({ path: args.path, namespace: 'framework-fixture' }));
       build.onLoad({ filter: /.*/, namespace: 'framework-fixture' }, args => ({
@@ -41,7 +40,9 @@ test('navigation hides restricted links during slow sign-in, failures and revoca
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   let status = 200;
-  let permissions = ['page:/analytics'];
+  const granted = ['page:/analytics', 'page:/crew-scorecard'];
+  const allowedLinks = owner ? ['/analytics', '/crew-scorecard', '/help'] : ['/analytics', '/help'];
+  let permissions = granted;
   let responseEmail = email;
   // Every browser API request is a fixture; no account or business data is changed.
   await page.route('**/api/**', async route => {
@@ -53,15 +54,15 @@ test('navigation hides restricted links during slow sign-in, failures and revoca
     }
     return route.fulfill({ json: { success: true, data: [] } });
   });
-  await page.addInitScript(() => {
+  await page.addInitScript(allowed => {
     window.unexpectedNavigationLinks = [];
     new MutationObserver(() => {
       for (const link of document.querySelectorAll('nav[aria-label="Main navigation"] a')) {
         const href = link.getAttribute('href');
-        if (!['/help', '/analytics'].includes(href)) window.unexpectedNavigationLinks.push(href);
+        if (!allowed.includes(href)) window.unexpectedNavigationLinks.push(href);
       }
     }).observe(document, { childList: true, subtree: true });
-  });
+  }, allowedLinks);
   const menu = page.getByRole('navigation', { name: 'Main navigation', exact: true });
   const hrefs = () => menu.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')).sort());
   const refresh = async () => {
@@ -80,12 +81,15 @@ test('navigation hides restricted links during slow sign-in, failures and revoca
     assert.deepEqual(await hrefs(), ['/help'], 'slow permissions must never show the full menu');
     release();
     await menu.getByRole('link', { name: 'Analytics', exact: true }).waitFor();
-    assert.deepEqual(await hrefs(), ['/analytics', '/help']);
+    assert.deepEqual(await hrefs(), allowedLinks);
 
     status = 503;
     await refresh();
-    assert.deepEqual(await hrefs(), ['/analytics', '/help'], 'failed background reads retain only confirmed links');
+    assert.deepEqual(await hrefs(), allowedLinks, 'failed background reads retain only confirmed links');
     status = 200;
+    permissions = ['page:/analytics'];
+    await refresh();
+    assert.deepEqual(await hrefs(), ['/analytics', '/help'], 'the private account still needs the page grant');
     permissions = [];
     await refresh();
     await menu.getByRole('link', { name: 'Analytics', exact: true }).waitFor({ state: 'hidden' });
@@ -98,10 +102,10 @@ test('navigation hides restricted links during slow sign-in, failures and revoca
     await menu.getByRole('status').filter({ hasText: 'Navigation unavailable' }).waitFor();
     assert.deepEqual(await hrefs(), ['/help']);
     status = 200;
-    permissions = ['page:/analytics'];
+    permissions = granted;
     await refresh();
     await menu.getByRole('link', { name: 'Analytics', exact: true }).waitFor();
-    assert.deepEqual(await hrefs(), ['/analytics', '/help']);
+    assert.deepEqual(await hrefs(), allowedLinks);
     assert.deepEqual(await page.evaluate(() => window.unexpectedNavigationLinks), []);
 
     // A different account's successful response is not usable permission evidence.

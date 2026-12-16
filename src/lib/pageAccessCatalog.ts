@@ -27,7 +27,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
 
 const PAGE_NOTES: Record<string, string> = {
   '/procore/commitments-live/allocation': 'Todd-only pilot; this permission does not remove that restriction.',
-  '/crew-scorecard': 'Local preview; hidden from production navigation.',
+  '/crew-scorecard': 'Private rollout for Todd only; granting this permission does not remove that restriction.',
   '/procore/pmc-group-mappings': 'Mapping changes also require Administration access.',
   '/procore/review/bid-board': 'Live Bid Board requests also require Administration access.',
 };

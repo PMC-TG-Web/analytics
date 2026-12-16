@@ -1,4 +1,5 @@
 import type { HelpGuideSummary } from './types.ts';
+import { canAccessCrewScorecard } from '../crewScorecardAccess.ts';
 
 // Keep this small: navigation and the directory do not need the full guide text.
 export const HELP_GUIDE_SUMMARIES: readonly HelpGuideSummary[] = [
@@ -7,7 +8,7 @@ export const HELP_GUIDE_SUMMARIES: readonly HelpGuideSummary[] = [
   { slug: 'job-closeout', title: 'Job closeout', category: 'Reports & financials', pagePath: '/accounting/job-closeout', pageLabel: 'Job closeout', pagePermission: 'job-closeout', summary: 'Reconcile completed jobs, record cleanup and signoff, and copy an internal email with financial results and field usage versus estimate.', quickStart: 'Select a PM-reviewed job and open its reconciliation and exceptions.' },
   { slug: 'steel-needs', title: 'Steel needs', category: 'Scheduling & field work', pagePath: '/steel-needs', pageLabel: 'Steel needs', pagePermission: 'steel-needs', summary: 'See how much rebar and wire mesh your In Progress jobs need, record each order as you place it, and export what was ordered for any dates.', quickStart: 'Click the job under By job to open it, type what you ordered in Add an order and click Add order. Then use Export orders to download today’s orders.' },
   { slug: 'all-hours', title: 'All Hours', category: 'Reports & financials', pagePath: '/reporting/hours', pageLabel: 'All Hours', pagePermission: 'reporting', summary: 'Review and export timecard and productivity labor hours with billable-status, subcontractor and other column filters.', quickStart: 'Choose work dates, run the report, then combine column filters and inspect matching entries.' },
-  { slug: 'crew-scorecard', title: 'Crew Scorecard', category: 'Scheduling & field work', pagePath: '/crew-scorecard', pageLabel: 'Crew Scorecard', pagePermission: 'analytics', summary: 'Local preview only (not on the live site). Review one week of field hours, jobs, logged quantities and concrete pace against the estimate for each person who entered records.', quickStart: 'Pick a week, open a person’s row, check the items to review first, then compare concrete pace with the estimate.' },
+  { slug: 'crew-scorecard', title: 'Crew Scorecard', category: 'Scheduling & field work', pagePath: '/crew-scorecard', pageLabel: 'Crew Scorecard', pagePermission: 'analytics', summary: 'Review one week of field hours, jobs, logged quantities and concrete pace against the estimate for each person who entered records.', quickStart: 'Open Crew Scorecard from the main navigation, pick a week, then open a person’s row and check the items to review.' },
   { slug: 'subcontract-allocation', title: 'Subcontract Allocation', category: 'Projects & estimating', pagePath: '/procore/commitments-live/allocation', pageLabel: 'Subcontract Allocation', pagePermission: 'procore-commitments', fallbackPermission: 'procore', summary: 'Review proposed subcontract allocations, budget transfers, and purchase-order quantities. Todd-only pilot.', quickStart: 'Choose a project, tick the estimate lines to subcontract, pick a subcontractor budget, then click Review changes and Save review draft.' },
   { slug: 'billing-analytics', title: 'Billing analytics', category: 'Reports & financials', pagePath: '/accounting/billing-analytics', pageLabel: 'Billing analytics', pagePermission: 'billing-analytics', summary: 'Filter subcontractor hours by date range and distribute a vendor invoice by month, project, and cost code. Requires the separate Billing Analytics permission.', quickStart: 'Choose start and end dates, open a month, select the invoice projects, and enter its total to export the cost-code distribution.' },
   { slug: 'wip', title: 'WIP', category: 'Scheduling & field work', pagePath: '/wip', pageLabel: 'WIP', pagePermission: 'wip', summary: 'Plan when each In Progress job’s labor will happen by spreading its estimated hours (excluding Project Management) across months.', quickStart: 'Click the project’s month cells to enter percentages, then save the row at 100%. Use Planning notes for timing assumptions.' },
@@ -54,8 +55,9 @@ export function helpGuidePath(guide: Pick<HelpGuideSummary, 'slug'>): string {
   return `/help/${guide.slug}`;
 }
 
-export function canAccessHelpGuide(permissions: readonly string[], guide: HelpGuideSummary): boolean {
+export function canAccessHelpGuide(permissions: readonly string[], guide: HelpGuideSummary, email?: string | null): boolean {
   if (guide.pagePath === '/') return true; // Home is available to every signed-in user.
+  if (guide.pagePath === '/crew-scorecard' && !canAccessCrewScorecard(email)) return false;
   const has = (permission: string) => permissions.some((assigned) => assigned.toLowerCase() === permission.toLowerCase());
   if (permissions.some(permission => /^!?page:/.test(permission))) return has(`page:/help/${guide.slug}`);
   return has(guide.pagePermission) || Boolean(guide.fallbackPermission && has(guide.fallbackPermission));

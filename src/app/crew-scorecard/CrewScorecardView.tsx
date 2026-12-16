@@ -79,7 +79,7 @@ export default function CrewScorecardView({ initialWeek }: { initialWeek: string
         <p className={styles.intro}>See the work. Find the gaps. Compare like work.</p>
         <p className={styles.attribution}>Grouped by the recorded submitter, not a verified historical crew roster.</p>
       </div>
-      <div className={styles.preview}><strong>LOCAL PREVIEW</strong><span>Read-only saved data</span><span>No Procore or accounting writes</span></div>
+      <div className={styles.preview}><strong>READ ONLY</strong><span>Saved field records</span><span>No Procore or accounting writes</span></div>
     </header>
 
     <section className={styles.toolbar} aria-label="Scorecard filters">
@@ -146,7 +146,7 @@ export default function CrewScorecardView({ initialWeek }: { initialWeek: string
         </ul>
         <p>Excluded this week: {report.excluded.subcontractorTimecards} subcontractor timecards, {report.excluded.billingLogs} billing-only logs, {report.excluded.subcontractorLogs} subcontractor logs and {report.excluded.deleted} deleted/voided records.</p>
       </details>
-      <footer className={styles.footer}><span>Local preview / No rankings or financial conclusions from incomplete field data.</span><Link href="/analytics">Open Field Productivity</Link></footer>
+      <footer className={styles.footer}><span>No rankings or financial conclusions from incomplete field data.</span><Link href="/analytics">Open Field Productivity</Link></footer>
     </>}
   </main>;
 }

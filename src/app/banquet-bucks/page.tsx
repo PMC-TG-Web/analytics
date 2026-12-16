@@ -24,7 +24,7 @@ export default function BanquetBucksPage() {
 
   const participants = useMemo(() => state?.participants ?? [], [state]);
   const sortedParticipants = useMemo(() => [...participants]
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [participants]);
+    .sort((a, b) => b.bucks - a.bucks || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })), [participants]);
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     return sortedParticipants.filter(participant => !term || participant.name.toLowerCase().includes(term));

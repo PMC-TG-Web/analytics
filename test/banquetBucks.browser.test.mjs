@@ -150,13 +150,16 @@ test('projector view shows all employee balances, retains awards, and updates fo
     await route.fulfill({ json: { state, message: 'Test sale saved.' } });
   });
   try {
+    // Compile both routes before setting up the projector so a dev reload cannot reset the board mid-sale.
+    const auction = await context.newPage();
+    await auction.goto(`${base}/banquet-bucks/auction?year=2025`);
     const points = await context.newPage();
     await points.goto(`${base}/banquet-bucks?year=2025`);
     await points.getByRole('row').filter({ hasText: 'Employee 02 Example' }).waitFor();
     const nameCells = points.locator('section[aria-label="Employee points"] tbody tr td:first-child');
     assert.deepEqual((await nameCells.allTextContents()).slice(0, 3), [
-      '1. Alexandria Montgomery Example', '2. Employee 02 Example', '3. employee 03 Example',
-    ], 'the points table sorts by name rather than balance');
+      '1. employee 03 Example', '2. Alexandria Montgomery Example', '3. Employee 02 Example',
+    ], 'the points table shows the highest balances first');
     const appHeader = points.locator('body > header');
     await appHeader.evaluate(element => { element.style.minHeight = '220px'; });
     assert.ok(await appHeader.isVisible());
@@ -168,9 +171,9 @@ test('projector view shows all employee balances, retains awards, and updates fo
     assert.equal(await appHeader.isVisible(), false, 'projector view hides the app navigation');
     assert.equal(await points.getByRole('navigation', { name: 'Page help' }).count(), 0);
     assert.equal(await balances.getByRole('listitem').count(), 29, 'projector view ignores the editing search filter');
-    assert.match(await balances.getByRole('listitem').first().innerText(), /Alexandria Montgomery Example\s+5,000/);
-    assert.match(await balances.getByRole('listitem').nth(1).innerText(), /Employee 02 Example\s+4,990/);
-    assert.match(await balances.getByRole('listitem').nth(2).innerText(), /employee 03 Example\s+6,000/);
+    assert.match(await balances.getByRole('listitem').first().innerText(), /employee 03 Example\s+6,000/);
+    assert.match(await balances.getByRole('listitem').nth(1).innerText(), /Alexandria Montgomery Example\s+5,000/);
+    assert.match(await balances.getByRole('listitem').nth(2).innerText(), /Employee 02 Example\s+4,990/);
     assert.equal(await points.getByRole('button', { name: 'Award', exact: true }).count(), 0);
     assert.equal(await points.getByRole('heading', { name: 'Add Participant' }).count(), 0);
 
@@ -206,8 +209,6 @@ test('projector view shows all employee balances, retains awards, and updates fo
     await points.setViewportSize({ width: 1024, height: 768 });
     await checkBoard(points, 29);
 
-    const auction = await context.newPage();
-    await auction.goto(`${base}/banquet-bucks/auction?year=2025`);
     await points.clock.install();
     await points.clock.pauseAt(new Date(Date.now() + 1000));
     await auction.getByLabel('Winning price').fill('100');
@@ -218,7 +219,9 @@ test('projector view shows all employee balances, retains awards, and updates fo
     await points.clock.runFor(100);
     const announcement = await checkAnnouncement(points);
     assert.match(await announcement.innerText(), /Employee 02 Example/);
-    assert.match(await balances.getByRole('listitem').filter({ hasText: 'Employee 02 Example' }).innerText(), /4,890/);
+    assert.match(await balances.getByRole('listitem').nth(10).innerText(), /Employee 02 Example\s+4,890/,
+      'the sale moves the winner down the board, ahead of the next name with the same balance');
+    assert.match(await balances.getByRole('listitem').nth(11).innerText(), /Employee 12 Example\s+4,890/);
     assert.equal(await auction.getByRole('region', { name: 'Auction winner announcement' }).count(), 0, 'auction entry stays free of announcements');
     await screenshot(points, 'projector-winner');
 

@@ -87,6 +87,11 @@ export default function BanquetAuctionPage() {
     }
   };
 
+  const undoSale = async (sale: typeof sales[number]) => {
+    if (!confirm(`Refund ${sale.name} ${sale.price} points and put item #${sale.itemNumber} back up for auction?`)) return;
+    if (await run({ type: 'undoItem', itemNumber: sale.itemNumber })) setCustomItem('');
+  };
+
   const award = async (event: FormEvent) => {
     event.preventDefault();
     if (saving || loading || state?.year !== year) return;
@@ -201,7 +206,7 @@ export default function BanquetAuctionPage() {
                 <td>#{sale.itemNumber}</td><td>{sale.price.toLocaleString()}</td><td>{sale.name}</td>
                 <td><button type="button" className={`${styles.smallButton} ${styles.adjustButton}`} disabled={saving}
                   aria-label={`Undo item ${sale.itemNumber}`}
-                  onClick={() => { if (confirm(`Return item #${sale.itemNumber} and refund ${sale.name} ${sale.price} points?`)) void run({ type: 'undoItem', itemNumber: sale.itemNumber }); }}>Undo Sale</button></td>
+                  onClick={() => void undoSale(sale)}>Undo Sale</button></td>
               </tr>)}</tbody>
             </table>
           </div>}

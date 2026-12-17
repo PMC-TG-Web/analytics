@@ -320,7 +320,7 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
       };
     } else if (action.type === 'undoItem') {
       state = {
-        ...state,
+        ...state, nextAuctionItem: action.itemNumber,
         participants: state.participants.map(person => {
           const item = person.items.find(entry => entry.itemNumber === action.itemNumber);
           return item ? { ...person, bucks: person.bucks + item.price, items: person.items.filter(entry => entry !== item) } : person;
@@ -477,17 +477,20 @@ test('mobile auction offers touch and keyboard winner suggestions without horizo
     assert.equal(await winner.inputValue(), 'Alex Morgan', 'Tab still completes a partial name');
     assert.equal(actions.length, 1);
 
+    await page.getByLabel('Auction item number').fill('25');
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Undo item 13' }).tap();
     await page.getByRole('button', { name: 'Undo item 13' }).waitFor({ state: 'hidden' });
     assert.deepEqual(actions[1], { type: 'undoItem', itemNumber: 13 });
     assert.equal(state.participants.find(person => person.id === 'morgan').bucks, 300);
+    assert.equal(await page.getByLabel('Auction item number').inputValue(), '13', 'undo restores the returned number over a manual entry');
 
     await winner.fill('Alex');
     await winner.press('Enter');
-    await page.getByRole('button', { name: 'Undo item 14' }).waitFor();
-    assert.deepEqual(actions[2], { type: 'awardItem', participantId: 'alex', itemNumber: 14, price: 7 },
-      'Enter still submits an exact winner name');
+    await page.getByRole('button', { name: 'Undo item 13' }).waitFor();
+    assert.deepEqual(actions[2], { type: 'awardItem', participantId: 'alex', itemNumber: 13, price: 7 },
+      'Enter resells the returned item to the new winner');
+    assert.equal(await page.getByLabel('Auction item number').inputValue(), '14');
   } finally {
     await context.close();
     await browser.close();

@@ -57,6 +57,15 @@ test('Banquet Bucks store keeps balances, items, games and votes consistent in P
     await rejects({ type: 'skipItem', itemNumber: 2 }, /no longer the current item/);
     ({ state } = await run({ type: 'undoItem', itemNumber: 3 }));
     assert.equal(person(state, 'Cy').bucks, 50); assert.deepEqual(person(state, 'Cy').items, []);
+    assert.equal(state.nextAuctionItem, 3);
+    await rejects({ type: 'undoItem', itemNumber: 3 }, /not awarded/);
+    assert.equal(person(await loadBanquetState(db, YEAR), 'Cy').bucks, 50, 'a repeated undo cannot refund twice');
+    await run({ type: 'awardItem', participantId: ann, itemNumber: 3, price: 20 });
+    await run({ type: 'awardItem', participantId: bob, itemNumber: 4, price: 10 });
+    await run({ type: 'undoItem', itemNumber: 3 });
+    assert.equal((await loadBanquetState(db, YEAR)).nextAuctionItem, 3, 'the returned number persists across reads');
+    ({ state } = await run({ type: 'awardItem', participantId: cy, itemNumber: 3, price: 10 }));
+    assert.equal(state.nextAuctionItem, 5, 'reselling skips the later item that is still sold');
 
     await run({ type: 'awardGame', participantId: cy, game: 'yardage', amount: 25 });
     await rejects({ type: 'awardGame', participantId: cy, game: 'yardage', amount: 25 }, /already won/);

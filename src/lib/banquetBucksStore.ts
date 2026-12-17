@@ -134,7 +134,8 @@ async function applyInTransaction(tx: Tx, year: number, action: BanquetAction, a
       if (!sold) throw new BanquetActionError(`Item #${action.itemNumber} is not awarded.`, 404);
       await tx.banquetBucksAuctionAward.delete({ where: { year_itemNumber: { year, itemNumber: action.itemNumber } } });
       await tx.banquetBucksParticipant.update({ where: { id: sold.participantId }, data: { bucks: { increment: sold.price } } });
-      return `Item #${action.itemNumber} was returned; ${sold.participant.name} was refunded ${sold.price} bucks.`;
+      await tx.banquetBucksEvent.update({ where: { year }, data: { nextAuctionItem: action.itemNumber } });
+      return `${sold.participant.name} was refunded ${sold.price} bucks. Item #${action.itemNumber} is up again.`;
     }
     case 'skipItem': {
       if (action.itemNumber !== nextItem) throw new BanquetActionError(`Item #${action.itemNumber} is no longer the current item. Refresh and try again.`);

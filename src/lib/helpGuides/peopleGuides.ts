@@ -268,7 +268,7 @@ export const peopleGuides = [
     ],
   }),
   defineGuide('banquet-bucks', {
-    updated: '2026-12-16',
+    updated: '2026-12-17',
     purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
     steps: [
       { title: 'Choose the banquet year', body: [
@@ -299,7 +299,8 @@ export const peopleGuides = [
         'Use **Projector View** on the Points Table to hide navigation, awards and editing controls. Employee names and balances automatically resize and rearrange to fill the available screen, including Full Screen. Press **Show Awards & Editing** to return to the full table. Projector View shows everyone even if the employee search was previously filtered.',
         'After the sale saves, the price comes off the winner’s points. A **WINNER!!!** card shows their name, item, price and points left for 30 seconds. In Projector View it becomes a large announcement over the employee board, including in Full Screen. You can dismiss it sooner. Initial page loads and refunds do not trigger a celebration.',
         'Use **Open Points Table** on the Auction page to open the display in another tab. Keep the same year selected on both pages. On phones, tap **Menu** to open the application navigation; tap it again or tap outside to close it. **Full Screen** hides the navigation for a larger display.',
-        'The next item number advances automatically. Press **Skip Current Item** to move past an item that was not sold. Each item can be sold once; use **Undo Sale** in Sold Items to return it and refund the price.',
+        'The item number advances automatically after a sale. Press **Skip Current Item** to move past an unsold item.',
+        'In Sold Items, press **Undo Sale** to refund the buyer and put the returned number back in **Auction item #**. When you sell it again or skip it, the auction advances past any items already sold.',
       ] },
       { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. **Clear** followed by the year deletes everything for that year after you confirm.' },
     ],

@@ -15,6 +15,13 @@ const line = (description, expectedQuantity, usedQuantity, uom = "EA", costCode 
   costCode,
 });
 
+test("production quantities retain their unit without counting installed scope twice", () => {
+  const tracked = line("Production Qty - Fiber slab with rebar", 132.5, 0, "sf", "01-300-10-90");
+  assert.equal(normalizeProductivityCompletionUom(tracked), "sf");
+  assert.equal(classifyProductivityCompletionLine(tracked), "other");
+  assert.equal(calculateWeightedCompletion({ lines: [line("Forms", 100, 50, "SF"), tracked] }).ratio, 0.5);
+});
+
 test("concrete, reinforcing, and other commitment lines are classified", () => {
   assert.equal(classifyProductivityCompletionLine(line("Slab On Grade Concrete", 100, 50, "CY")), "concrete");
   assert.equal(classifyProductivityCompletionLine(line("Wire Mesh 6 ga", 100, 50, "EA", "03-200-50-20")), "rebar");

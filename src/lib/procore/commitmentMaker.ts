@@ -1,3 +1,5 @@
+import { addProductionTracking, productionUnit, type ProductionQuantity } from "./commitmentTracking.ts";
+
 export const COMMITMENT_MAKER_VENDOR_NAME = "Paradise Masonry, LLC";
 export const COMMITMENT_MAKER_COST_TYPE = "M";
 
@@ -502,6 +504,7 @@ export function parseCommitmentMakerRows(
   const groups: CommitmentMakerGroup[] = [];
   for (const group of mergedGroups.values()) {
     const parsedLineItems: CommitmentMakerLineItem[] = [];
+    const measures: ProductionQuantity[] = [];
     for (const row of group.rows) {
       const originalBudgetCode = text(row[indices.costCode]);
       const costCode = originalBudgetCode.substring(0, 12).trim();
@@ -517,6 +520,15 @@ export function parseCommitmentMakerRows(
         || isCommitmentMakerExcludedLine(costCode, description)
       ) {
         skippedRows += 1;
+        continue;
+      }
+
+      // Exported takeoff rows have no assigned budget code or price. Keep
+      // priced SF forms, labor, equipment and supplies on their normal path.
+      const measureUnit = productionUnit(uom);
+      if (measureUnit && description && quantity && !/^\s*-/.test(text(row[indices.quantity]))
+        && !originalBudgetCode.replace(/[*.\s-]/g, "") && !unitCost) {
+        measures.push({ uom: measureUnit, quantity });
         continue;
       }
 
@@ -549,7 +561,9 @@ export function parseCommitmentMakerRows(
 
     const lineItems = consolidateCommitmentMakerLineItems(parsedLineItems);
     if (lineItems.length === 0) warnings.push(`Group "${group.name}" has no importable line items.`);
-    groups.push({ name: group.name, lineItems });
+    const parsedGroup = { name: group.name, lineItems };
+    addProductionTracking(parsedGroup, measures, warnings);
+    groups.push(parsedGroup);
   }
 
   if (groups.length === 0) throw new Error("No commitment groups were found in the selected sheet.");

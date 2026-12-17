@@ -370,7 +370,7 @@ export const reportGuides = [
     ],
   }),
   defineGuide('qbo-direct-costs', {
-    updated: '2026-12-09',
+    updated: '2026-12-17',
     purpose: 'QBO Direct Costs (the page is titled **Direct cost bills**) turns each project’s monthly field costs from Procore into one QuickBooks Online (QBO) bill per project per month. The bill combines approved productivity logs, labor hours and the Food total you enter. Unlike the read-only QBO P&L report, this page writes to QuickBooks: **Create bill in QBO** and **Update bill in QBO** save a real bill.',
     steps: [
       { title: 'Choose the month and find a project', body: [
@@ -406,6 +406,7 @@ export const reportGuides = [
     ],
     data: [
       'Quantities come from approved Procore productivity logs, and labor hours from Procore timecards, as already synchronized. Unapproved logs, Billing File logs, zero-quantity entries and subcontractor labor lines are left out.',
+      'Commitment Maker’s $0 **Production Qty** lines on **01-300-10-90.O** track field progress. Their entries are excluded before pricing and appear under **Source and exclusions**.',
       'Also left out, as listed at the top of the page: concrete materials, Shop Drawings vendor charges, Boom lift rental, Telebelts and certain other pumping items. Enter Boom lift rental and Telebelt charges in QuickBooks yourself.',
       'A PO line keeps its description, cost code and unit. Automatic pricing uses the current catalog price when available. If the catalog recognizes the code and either has no matching item or has one same-code match with no price, the bill uses the positive unit price on the PO. A saved catalog selection still requires a price on the selected item.',
       'Project Management labor is priced at $55 per hour. Food uses the monthly total you enter, once.',
@@ -551,7 +552,7 @@ export const reportGuides = [
 ];
 
 const productivityDetails = {
-  updated: '2026-12-04',
+  updated: '2026-12-17',
   purpose: 'Field Productivity compares what each purchase order (PO) planned with what the field has recorded: quantities expected against quantities used, and labor hours budgeted against hours worked. Use it to spot overruns and lines with no entries, and to hand a finished project to the office. The **Analytics** menu item opens this same page.',
   steps: [
     { title: 'Find the project', body: [
@@ -596,6 +597,7 @@ const productivityDetails = {
     ] },
   ],
   data: [
+    'Under **By PO**, each **Production Qty** line shows the original estimate group’s expected quantity in SF, LF or EA. Combined purchase orders keep these lines separate. Used quantities come from field entries against that line after sync. These progress lines do not change the weighted completion calculation.',
     'Expected quantities come from purchase-order lines saved from Procore. Used quantities come from Procore productivity logs. Deleted logs and logs on Billing File purchase orders are left out.',
     'The overnight worker checks purchase orders in groups of four. It saves completed orders as it goes and resumes an interrupted project. Daytime workers also pick up overdue checks.',
     'When a PO description identifies rebar, Analytics keeps the unit saved on that line and counts it toward rebar completion, even if the line carries a concrete cost code. After a Procore unit correction synchronizes, select **Refresh** to see it.',

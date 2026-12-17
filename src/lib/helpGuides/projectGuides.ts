@@ -590,7 +590,7 @@ export const projectGuides = [
     ],
   }),
   defineGuide('commitment-maker', {
-    updated: '2026-12-03',
+    updated: '2026-12-17',
     purpose: 'Create purchase orders in Procore without typing each line by hand. The page reads a project’s estimate, or the lines of an approved change order, shows you exactly what it will create, checks every line against the project’s budget codes, and then creates the purchase orders in Procore as Approved. Unlike most pages here, the final button changes Procore, so read the preview carefully. Open the page with the **Commitment Maker** button on the Commitments page.',
     steps: [
       {
@@ -621,6 +621,8 @@ export const projectGuides = [
           'The boxes show the number of **POs**, **Line items**, the **Total**, **Source rows** and **Rows excluded**.',
           'For an approved change order, matching lines appear once in the preview and on new PO imports. Commitment Maker adds the quantities and amounts when the budget assignment, description, unit and unit price match. Credits and additions stay separate. A previously posted PO keeps its original lines.',
           'Each proposed purchase order is a row marked **New PO**, **Resume existing** or **Append lines**. Click the row to see its lines: **Budget Code**, **Description**, **Quantity**, **UOM**, **Unit Cost** and **Amount**.',
+          'Look for the highlighted **Production Qty** line on estimate POs. It costs $0. Its **Quantity** becomes **Expected Qty** in Field Productivity. A slab titled 133 Sq Ft. with an estimate quantity of 132.50 uses **132.50 SF**.',
+          'If the code is missing, select **Set up 01-300-10-90.O in Procore** and confirm the project. This adds the company Production Quantities code with the Other cost type to this project and refreshes the preview. It creates no purchase orders and enters no budget amounts.',
           'Cubic-yard (CY) lines accept **Materials (.M)** or **Concrete (.CON)** for the same cost code. If the project has both, the preview uses the source line’s type and defaults to .M when the source specifies neither. If only one type is available, it uses that type. Duplicate matches for the selected type block creation.',
           'A red box headed **Fix these items before creating** lists what is wrong. Correct it in Procore or in the workbook, then preview again.',
           'A yellow box lists warnings. They do not block creation, but read them.',
@@ -630,7 +632,7 @@ export const projectGuides = [
         title: 'Combine purchase orders (optional)',
         body: [
           'Each estimate group becomes its own purchase order. To merge some, tick the boxes on two or more **New PO** rows.',
-          'Check the name in **Combined PO title**, then click the **Combine** button. Matching lines are added together and the page previews again.',
+          'Check the name in **Combined PO title**, then click the **Combine** button. Matching purchase lines are added together. The preview keeps a separate **Production Qty** line for every original group with a measurement, even if two groups have the same quantity.',
           '**Reset to Original Groups** undoes the combining.',
         ],
       },
@@ -645,6 +647,8 @@ export const projectGuides = [
     ],
     data: [
       'Primary estimate: the estimate marked Primary for the project in Procore Bid Board, with its groups and lines.',
+      'Each original estimate group uses the displayed **Quantity** of its unpriced measurement rows. Procore combines the drawing takeoff and manual adjustment for each row. The workbook uses the Quantity column. Rows are rounded to two decimals and added within one unit. Square feet take priority over linear feet and counts, so a slab perimeter does not inflate the slab area.',
+      'If no measurement is available, a single identified subcontractor scope can supply its quantity. Equipment and supplies do not count. Groups without a usable quantity appear in warnings. Correct the measurement in the estimate and refresh, or reload the corrected workbook.',
       'Workbook: the rows of the sheet you choose. The sheet needs a header row with cost code, description, quantity, unit and unit cost columns.',
       'Approved change order: the lines of a change order that is approved in Procore now. Lines with no usable quantity, cost or budget code are left out.',
       'During preview the page checks the project’s budget codes, existing purchase orders and vendors in Procore, so each line can be given a valid budget code.',
@@ -669,6 +673,8 @@ export const projectGuides = [
     example: 'An approved change order for extra curb belongs on existing PO 12. You choose **Approved Change Order**, the change order, **Existing Purchase Order** and PO 12, then click **Preview and Validate**. The preview shows one row marked **Append lines** with three lines totaling $4,200. You tick the review box and click **Add PCO Lines to Existing PO**. Choosing **New Purchase Order** instead would have created a separate purchase order.',
     checks: [
       'A message appears where the estimate name should be, such as “No primary estimate is marked in Procore.” Mark the right estimate as Primary in Procore Bid Board, then click **Refresh from Procore**.',
+      'If setup fails, check for a duplicate or inactive code in Procore and confirm the project uses the company Project Coordination hierarchy. Preview again before retrying.',
+      'A renamed ready-mix item can still match its original assembly catalog by the exact mix description, unit and item details when only one Concrete assignment matches.',
       'The PO Description uses the edited estimate line name first. If that field is blank, the preview uses the available estimate or catalog description or name, then the project budget name for the assigned code. A renamed assembly item keeps its estimate pricing and can use the budget code tied to its original catalog item name. When the estimate and catalog lack a code, an exact name match to one project budget code can supply it. If multiple codes still fit, check the assignment on the estimate line and click **Refresh from Procore**.',
       'A line “requires exactly one” budget code, “did not resolve to one required code”, or “is not in this project’s budget/WBS”. Check the project’s **Budget** in Procore, even if the code already looks correct in Estimating. If you changed the estimate’s budget code, send the updated estimate to the budget again. Confirm the required code is in the project budget, then click **Preview and Validate**. For example, changing Somero from .C to .LS in the estimate does not update a project budget that still has .C.',
       '“The base estimate was already imported”. A project’s estimate can be turned into purchase orders once. For added scope, use **Approved Change Order**.',

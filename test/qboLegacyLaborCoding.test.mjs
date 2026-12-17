@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import ts from 'typescript';
 import { Prisma } from '@prisma/client';
 import * as coding from '../src/lib/qboDirectCostCoding.ts';
+import * as tracking from '../src/lib/procore/commitmentTracking.ts';
 import * as catalog from '../src/lib/qboCostCatalog.ts';
 import * as costs from '../src/lib/qboDirectCosts.ts';
 import * as labor from '../src/lib/qboDirectCostLabor.ts';
@@ -72,6 +73,7 @@ async function fixture({ items = prices, stale = false, mappings = [] } = {}) {
     qboBillLineRule: { findMany: async () => [] }, $transaction: async queries => Promise.all(queries),
   };
   const imports = {
+    './procore/commitmentTracking': tracking,
     './prisma': { prisma }, '@prisma/client': { Prisma }, './qboDirectCostCoding': coding,
     './qboCostCatalog': catalog, './qboCatalogMapping': mapping,
     './loadQboCostCatalog': { loadQboCostCatalog: async () => snapshot },

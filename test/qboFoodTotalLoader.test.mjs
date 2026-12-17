@@ -10,6 +10,7 @@ import * as costs from '../src/lib/qboDirectCosts.ts';
 import * as food from '../src/lib/qboFoodTotal.ts';
 import * as labor from '../src/lib/qboDirectCostLabor.ts';
 import * as coding from '../src/lib/qboDirectCostCoding.ts';
+import * as tracking from '../src/lib/procore/commitmentTracking.ts';
 const date=new Date('2026-09-10');
 async function load(saved, rules = [], timecards = [], foodDescription = 'Food', extra = {}) {
  const items=[{procoreId:'10',description:foodDescription,costCode:'01-300-10-80',costType:'Materials',uom:'ea',updatedAt:date}, {procoreId:'11',description:'Other material',costCode:'03-200-30-20',costType:'Materials',uom:'ea',updatedAt:date}];
@@ -17,6 +18,7 @@ async function load(saved, rules = [], timecards = [], foodDescription = 'Food',
  items.push(...(extra.items || [])); logs.push(...(extra.logs || []));
  const prisma={pmcProject:{findUnique:async()=>({projectName:'Example',projectNumber:'123'})},productivityLog:{findMany:async()=>logs},purchaseOrderLineItemContractDetail:{findMany:async()=>items},$queryRaw:async()=>[],timecardEntry:{findMany:async()=>timecards},qboBillLineRule:{findMany:async()=>rules},qboCostCatalogMapping:{findMany:async()=>[]},qboBillFoodTotal:{findUnique:async()=>saved},qboBillFoodEntry:{findMany:async()=>saved?[{id:'entry',amount:saved.amount,spentOn:'2026-09-22',note:'Lunch',createdBy:'operator',createdAt:date}]:[]},$transaction:async requests=>Promise.all(requests)};
  const imports={ './qboProjectManagementRate.js':projectManagement, './qboBillProjectPolicy':projectPolicy, './qboBillLineRules':{projectPrice:()=>null}, './prisma':{prisma}, './qboDirectCosts':costs,'@prisma/client':{Prisma}, './qboDirectCostLabor':labor, './loadQboDirectCostLaborRates':{loadQboDirectCostLaborRates:async()=>({rates:[{costCode:'03-300-20-10',rate:'50',lineItemId:'5',updatedAt:date.toISOString()}],issue:extra.catalogIssue})},'./loadQboCostCatalog':{loadQboCostCatalog:async()=>({fetchedAt:date.toISOString(),items:[]})},'./qboCostCatalog':{catalogSnapshotIssue:()=>extra.catalogIssue || null},'./qboCatalogMapping':{purchasePriceFallback:()=>null,catalogSourceSignature:()=> 'a'.repeat(64),duplicateCatalogSourceIds:()=>new Set(),mappedCatalogPrice:source=>{assert.equal(coding.isFoodCost(source),false);return {unitCost:3.5,evidence:null,issue:null};}},'./qboDirectCostCoding':coding,'./qboFoodTotal':food,'./estimatingCostCodeCrosswalk':{loadEstimatingCostCodeCatalog:()=>new Map()}};
+ imports['./procore/commitmentTracking']=tracking;
  const js=ts.transpileModule(fs.readFileSync('src/lib/loadQboDirectCosts.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const m={exports:{}};vm.runInNewContext(js,{exports:m.exports,require:id=>imports[id]});
  return m.exports.loadQboDirectCosts('1','2','2026-09');
@@ -36,6 +38,16 @@ test('shared bill draft accepts .LS screeders as equipment and preserves their P
  assert.equal(line.description,source.description); assert.equal(line.quantity,'2');
  assert.equal(d.ruleItems.find(l=>l.lineKey==='12').costType,'Equipment');
  assert.equal(d.issues.length,0); assert.equal(source.costType,'Labor Laser Screeding');
+});
+test('production quantities never receive catalog pricing, project rules or bill lines',async()=>{
+ const source={procoreId:'12',description:'Production Qty - Slabs',costCode:'01-300-10-90',costType:'Other',wbsCode:'01-300-10-90.O',uom:'sf',unitCost:0,updatedAt:date};
+ const d=await load(null,[],[],'Food',{items:[source],logs:[{id:'3',procoreId:'3',lineItemId:'12',lineItemDescription:source.description,quantityUsed:132.5,status:'approved',date,updatedAt:date}]});
+ assert.equal(d.excluded.productionTracking,1);
+ assert.equal(d.lines.some(l=>l.lineKey==='12'),false);
+ assert.equal(d.ruleItems.some(l=>l.lineKey==='12'),false);
+ assert.equal(d.catalogMappingItems.some(i=>i.lineItemId==='12'),false);
+ assert.equal(d.total,'7.00');
+ assert.equal(d.issues.length,0);
 });
 test('shared bill draft blocks active screeds that are not assigned to .LS in Procore',async()=>{
  const source={procoreId:'12',description:'Somero S-15R (boom screed) (8 hr minimum) - SOG',costCode:'03-300-20-30',costType:'Equipment',wbsCode:'03-300-20-30.E',uom:'ea',updatedAt:date};

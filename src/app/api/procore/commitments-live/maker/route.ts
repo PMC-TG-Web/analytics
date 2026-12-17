@@ -7,6 +7,8 @@ import { primaryEstimateCreationStatus } from "@/lib/commitmentMakerCreationStat
 import { NextRequest, NextResponse } from "next/server";
 import { acquireProcoreRequestPermit, completeProcoreRequestPermit } from "@/lib/procoreRequestGate";
 import { readCommitmentMakerWbs } from "@/lib/procoreWbsCache";
+import { isProductionTrackingLine, TRACKING_BUDGET_CODE } from "@/lib/procore/commitmentTracking";
+import { prepareTrackingCode } from "@/lib/procore/commitmentTrackingSetup";
 import { primaryCommitmentEstimateSummary, readPrimaryCommitmentEstimate } from "@/lib/procoreCommitmentMakerEstimateSource";
 import { EstimateReadPending } from "@/lib/procoreCommitmentEstimateRead";
 import { applyPrimaryEstimateCombinations, parsePrimaryCommitmentEstimate, primaryEstimateLineDescription, PrimaryEstimateError } from "@/lib/procore/commitmentMakerEstimate";
@@ -828,7 +830,7 @@ function baseCostCode(value: unknown): string {
   return normalizeCode(value).split(".")[0];
 }
 
-type WbsMatch = { id: string; flatCode: string; costCode: string; costType: string };
+type WbsMatch = { id: string; flatCode: string; costCode: string; costType: string; inactive?: boolean };
 
 function buildWbsIndex(records: UnknownRecord[]): Map<string, WbsMatch[]> {
   const index = new Map<string, WbsMatch[]>();
@@ -843,13 +845,18 @@ function buildWbsIndex(records: UnknownRecord[]): Map<string, WbsMatch[]> {
     const costType = normalizeCode(wbsCostType(record) || flatCodeSuffix);
     if (!id || !costCode || seen.has(id)) continue;
     seen.add(id);
-    index.set(costCode, [...(index.get(costCode) || []), { id, flatCode, costCode, costType }]);
+    const status = readText(nestedRecord(record, "wbs_code").status ?? record.status);
+    index.set(costCode, [...(index.get(costCode) || []), { id, flatCode, costCode, costType, inactive: !!status && status !== "active" }]);
   }
   return index;
 }
 
 function resolveWbs(line: CommitmentMakerLineItem, index: Map<string, WbsMatch[]>): WbsMatch | null {
   const candidates = index.get(normalizeCode(line.costCode)) || [];
+  if (isProductionTrackingLine(line)) {
+    const matches = candidates.filter(item => item.flatCode === TRACKING_BUDGET_CODE);
+    return matches.length === 1 && !matches[0].inactive ? matches[0] : null;
+  }
   return selectCommitmentMakerWbsCandidate(candidates, line.costType, line.sourceWbsCodeId, line.uom);
 }
 
@@ -1156,8 +1163,17 @@ async function buildPlan(params: {
         continue;
       }
       const cubicYards = isCommitmentMakerCubicYard(line.uom);
-      const match = resolveWbs(line, cubicYards ? projectWbsIndex : wbsIndex);
+      const tracking = isProductionTrackingLine(line);
+      const match = resolveWbs(line, cubicYards || tracking ? projectWbsIndex : wbsIndex);
+      if (tracking && (line.unitCost !== 0 || commitmentMakerLineAmount(line) !== 0)) {
+        validationErrors.push("Production quantities must have zero unit cost and amount.");
+      }
       if (!match) {
+        if (tracking) {
+          validationErrors.push(`Production quantities require one active ${TRACKING_BUDGET_CODE} (Production Quantities, Other) on this project.`);
+          plannedLines.push({ ...line, wbsCodeId: null, wbsFlatCode: null });
+          continue;
+        }
         if (cubicYards) {
           validationErrors.push(`Group "${group.name}": "${line.description}" uses CY. Check ${line.costCode}.M (Materials) or ${line.costCode}.CON (Concrete) in the project budget/WBS. Either type is valid, and the selected code must have one match. ${PROJECT_BUDGET_CODE_HELP}`);
           plannedLines.push({ ...line, wbsCodeId: null, wbsFlatCode: null });
@@ -1529,13 +1545,13 @@ async function handleRequest(request: NextRequest) {
   if (usePrimaryEstimate && (changeOrderPackageId || workbookBase64 || companyId !== procoreConfig.companyId)) {
     return NextResponse.json({ error: "Select one source in the configured Procore company." }, { status: 400 });
   }
-  if (!usePrimaryEstimate && !changeOrderPackageId && !workbookBase64 && !Array.isArray(body.groups)) {
+  if (mode !== "setup_tracking" && !usePrimaryEstimate && !changeOrderPackageId && !workbookBase64 && !Array.isArray(body.groups)) {
     return NextResponse.json({ error: "Upload an estimate workbook." }, { status: 400 });
   }
   if (!changeOrderPackageId && target === "existing_purchase_order") {
     return NextResponse.json({ error: "Only an approved change order can be added to an existing purchase order." }, { status: 400 });
   }
-  if (mode !== "preview" && mode !== "create") {
+  if (mode !== "preview" && mode !== "create" && mode !== "setup_tracking") {
     return NextResponse.json({ error: "Mode must be preview or create." }, { status: 400 });
   }
 
@@ -1559,6 +1575,32 @@ async function handleRequest(request: NextRequest) {
     }
     return accessToken;
   };
+  if (mode === "setup_tracking") {
+    if (companyId !== procoreConfig.companyId || !/^\d+$/.test(projectId) || changeOrderPackageId
+      || body.confirmTrackingCode !== TRACKING_BUDGET_CODE || !await prisma.pmcProject.findUnique({
+        where: { companyId_procoreProjectId: { companyId, procoreProjectId: projectId } }, select: { procoreProjectId: true },
+      })) return NextResponse.json({ error: "Confirm the tracking code for a valid project." }, { status: 400 });
+    const token = await getEstimateToken();
+    const code = await prepareTrackingCode({
+      companyId, projectId,
+      wbs: () => readCommitmentMakerWbs({ companyId, projectId, forceLive: true, load: () => fetchPaged({
+        companyId, accessToken: token, keys: ["data", "wbs_codes", "codes"],
+        pathForPage: page => `/rest/v1.0/projects/${projectId}/work_breakdown_structure/wbs_codes?page=${page}&per_page=100`,
+      }) }),
+      read: async path => {
+        const response = await procoreJson({ companyId, accessToken: token, path });
+        if (!response.ok) throw new PrimaryEstimateError(`Procore could not read the tracking code setup (${response.status}).`);
+        return asArray(response.payload, ["data", "segments", "segment_items", "lists"]);
+      },
+      post: async (path, body) => {
+        const response = await procoreJson({ companyId, accessToken: token, method: "POST", path, body });
+        if (!response.ok) throw new PrimaryEstimateError(`Procore did not confirm the tracking code setup (${response.status}). Check the project's WBS and preview again.`);
+      },
+    });
+    await prisma.auditLog.create({ data: { entity: "ProcoreCommitmentMaker", action: "setup-production-quantities",
+      entityId: projectId, userEmail, changes: { companyId, projectId, code: TRACKING_BUDGET_CODE, wbsCodeId: String(code.id) } } });
+    return NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  }
   if (requiresLiveProcore) {
     ({ accessToken, tokenSource } = await getCommitmentMakerProcoreToken(cookieToken));
   }

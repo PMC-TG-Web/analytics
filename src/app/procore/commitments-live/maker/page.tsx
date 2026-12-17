@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import Navigation from "@/components/Navigation";
 import { runCommitmentMakerRequest } from "@/lib/commitmentMakerRequest";
+import { isProductionTrackingLine, TRACKING_BUDGET_CODE } from "@/lib/procore/commitmentTracking";
 import { applyPrimaryEstimateCombinations, type EstimateCombination } from "@/lib/procore/commitmentMakerEstimate";
 import {
   combineCommitmentMakerGroups,
@@ -389,6 +390,38 @@ export default function CommitmentMakerPage() {
     }
   }
 
+  function makerHeaders() {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const linkedProjectId = commitmentMakerProjectIdFromSearch(window.location.search);
+    const accessToken = text(new URLSearchParams(window.location.search).get("access"));
+    if (linkedProjectId && linkedProjectId === projectId && accessToken) {
+      headers["X-Commitment-Maker-Project-Id"] = linkedProjectId;
+      headers["X-Commitment-Maker-Access"] = accessToken;
+    }
+    return headers;
+  }
+
+  async function setupProductionTracking() {
+    if (busy || !preview || preview.projectId !== projectId || makerRequest.current) return;
+    if (!window.confirm(`Add ${TRACKING_BUDGET_CODE} (Production Quantities, Other) to ${selectedProject?.number || projectId} in Procore? This sets up the budget code without creating POs or entering a budget amount.`)) return;
+    setBusy(true);
+    setConfirmed(false);
+    setError("");
+    try {
+      const response = await fetch("/api/procore/commitments-live/maker", {
+        method: "POST", headers: makerHeaders(),
+        body: JSON.stringify({ projectId, mode: "setup_tracking", confirmTrackingCode: TRACKING_BUDGET_CODE }),
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.error || "Check the project code and preview again.");
+      await callMaker("preview");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Check the project code and preview again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function callMaker(
     mode: "preview" | "create",
     parsedOverride: CommitmentMakerParseResult | null = parsedWorkbook,
@@ -406,17 +439,7 @@ export default function CommitmentMakerPage() {
     try {
       const requestOptions: RequestInit = {
         method: "POST",
-        headers: (() => {
-          const headers: Record<string, string> = { "Content-Type": "application/json" };
-          const search = new URLSearchParams(window.location.search);
-          const linkedProjectId = commitmentMakerProjectIdFromSearch(window.location.search);
-          const accessToken = text(search.get("access"));
-          if (linkedProjectId && linkedProjectId === projectId && accessToken) {
-            headers["X-Commitment-Maker-Project-Id"] = linkedProjectId;
-            headers["X-Commitment-Maker-Access"] = accessToken;
-          }
-          return headers;
-        })(),
+        headers: makerHeaders(),
         body: JSON.stringify({
           mode,
           projectId,
@@ -711,6 +734,8 @@ export default function CommitmentMakerPage() {
   const readyToCreate = Boolean(
     preview?.success && confirmed && selectedCombineNames.length === 0 && !busy && !result?.success && !createOutcomeUnknown
   );
+  const trackingLines = preview && !preview.sourceChangeOrder
+    ? preview.groups.flatMap(group => group.lineItems.filter(isProductionTrackingLine)) : [];
   const visibleWarnings = (preview?.warnings || []).filter((message) => (
     !/^\d+ change-order line\(s\) without usable quantity, cost, or WBS data were excluded\.$/.test(message)
   ));
@@ -1030,6 +1055,20 @@ export default function CommitmentMakerPage() {
               </div>
             )}
 
+            {trackingLines.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
+                <div>
+                  <strong>Production quantities · {trackingLines.length} {trackingLines.length === 1 ? "line" : "lines"}</strong>
+                  <p>Each original group keeps its own $0 line. Quantity sets Expected Qty in Field Productivity.</p>
+                </div>
+                {trackingLines.some(line => !line.wbsCodeId) && (
+                  <button type="button" disabled={busy} onClick={() => void setupProductionTracking()}
+                    className="rounded-md bg-teal-800 px-4 py-2 font-bold text-white hover:bg-teal-900 disabled:opacity-50">
+                    Set up {TRACKING_BUDGET_CODE} in Procore
+                  </button>
+                )}
+              </div>
+            )}
             {preview.validationErrors.length > 0 && (
               <div className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
                 <p className="font-black">Fix these items before creating:</p>
@@ -1112,7 +1151,7 @@ export default function CommitmentMakerPage() {
                   <div>
                     <h3 className="text-sm font-black text-violet-950">Combine proposed purchase orders</h3>
                     <p className="mt-1 text-xs text-violet-800">
-                      Select two or more new POs below. Lines with the same budget code, description, unit, and cost type combine even when unit costs differ. Quantities are added and the weighted unit cost preserves the combined amount.
+                      Select two or more new POs below. Matching purchase lines combine at a weighted unit cost to preserve the total. Each original group keeps its own production quantity.
                     </p>
                   </div>
 
@@ -1211,11 +1250,11 @@ export default function CommitmentMakerPage() {
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {group.lineItems.map((line, index) => (
-                              <tr key={`${line.wbsCodeId}-${line.description}-${index}`}>
+                              <tr key={`${line.wbsCodeId}-${line.description}-${index}`} className={isProductionTrackingLine(line) ? "bg-teal-50 font-semibold text-teal-950" : undefined}>
                                 <td className="px-3 py-2 font-mono font-semibold">{line.wbsFlatCode || `${line.costCode} (unassigned)`}</td>
                                 <td className="px-3 py-2">{line.description}</td>
-                                <td className="px-3 py-2 text-right">{line.quantity}</td>
-                                <td className="px-3 py-2">{line.uom}</td>
+                                <td className="px-3 py-2 text-right">{isProductionTrackingLine(line) ? line.quantity.toLocaleString("en-US", { minimumFractionDigits: 2 }) : line.quantity}</td>
+                                <td className="px-3 py-2">{isProductionTrackingLine(line) ? line.uom.toUpperCase() : line.uom}</td>
                                 <td className="px-3 py-2 text-right">{formatCurrency(line.unitCost, 4)}</td>
                                 <td className="px-3 py-2 text-right font-semibold">{formatCurrency(commitmentMakerLineAmount(line))}</td>
                               </tr>

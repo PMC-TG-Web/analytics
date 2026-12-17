@@ -1,3 +1,5 @@
+import { isProductionTrackingLine } from "./procore/commitmentTracking.ts";
+
 export type ProductivityCompletionLine = {
   description?: string | null;
   costCode?: string | null;
@@ -56,6 +58,7 @@ export function classifyProductivityCompletionLine(
 ): Exclude<CompletionCategory, "labor"> {
   const costCode = clean(line.costCode);
   const uom = clean(line.uom);
+  if (isProductionTrackingLine(line)) return "other";
 
   // Fiber is purchased and tracked by each even when it shares a concrete
   // material cost code. It must not contribute to the concrete CY rollup.
@@ -74,6 +77,7 @@ export function classifyProductivityCompletionLine(
 export function normalizeProductivityCompletionUom(
   line: Pick<ProductivityCompletionLine, "description" | "costCode" | "uom">,
 ): string | null {
+  if (isProductionTrackingLine(line)) return line.uom!.trim();
   if (isFiberLine(line.description)) return "EA";
   if (CONCRETE_COST_CODES.has(clean(line.costCode)) && !isReinforcingDescription(line.description)) return "CY";
   const uom = String(line.uom ?? "").trim();
@@ -87,6 +91,8 @@ function materialCategoryRatio(
   const byUom = new Map<string, { expected: number; used: number }>();
 
   for (const line of lines) {
+    // These rows measure the scope already represented by the priced items.
+    if (isProductionTrackingLine(line)) continue;
     if (classifyProductivityCompletionLine(line) !== category) continue;
     if (!Number.isFinite(line.expectedQuantity) || line.expectedQuantity <= 0) continue;
 

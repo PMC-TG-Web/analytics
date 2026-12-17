@@ -13,6 +13,7 @@ import { purchasePriceFallback, mappedCatalogPrice, duplicateCatalogSourceIds } 
 import { applyCatalogLaborCoding, applyDirectCostCoding, isFoodCost } from './qboDirectCostCoding';
 import { foodTotalLine } from './qboFoodTotal';
 import { loadEstimatingCostCodeCatalog } from './estimatingCostCodeCrosswalk';
+import { isProductionTrackingLine } from './procore/commitmentTracking';
 
 export async function loadQboDirectCosts(companyId: string, projectId: string, month: string, catalogSnapshot?: BillCatalogSnapshot | null) {
   if (!/^\d+$/.test(companyId) || !/^\d+$/.test(projectId)) throw new Error('Company and Procore project IDs are required.');
@@ -46,7 +47,13 @@ export async function loadQboDirectCosts(companyId: string, projectId: string, m
   const crosswalk = loadEstimatingCostCodeCatalog();
   const aliasByLine = new Map(aliases.map(a => [a.source_line_item_id, a.target_line_item_id]));
   const activeLineIds = new Set(logs.filter(log => log.status?.toLowerCase() === 'approved' && Number(log.quantityUsed) > 0 && !/billing file/i.test(log.lineItemHolderTitle || '')).map(log => aliasByLine.get(log.lineItemId || '') || log.lineItemId));
-  const codedItems = items.map(item => applyCatalogLaborCoding(applyDirectCostCoding(item), catalogIssue ? [] : catalog!.items));
+  // Production quantities are field progress only. Keep the original zero
+  // price out of catalog matching, operator pricing rules and bill lines.
+  const trackingIds = new Set(items.filter(item => item.procoreId && item.unitCost === 0 && isProductionTrackingLine(item))
+    .map(item => item.procoreId!));
+  const billLogs = logs.filter(log => !trackingIds.has(aliasByLine.get(log.lineItemId || '') || log.lineItemId || ''));
+  const codedItems = items.filter(item => !trackingIds.has(item.procoreId || ''))
+    .map(item => applyCatalogLaborCoding(applyDirectCostCoding(item), catalogIssue ? [] : catalog!.items));
   const foodIds = new Set(codedItems.filter(item => item.procoreId && isFoodCost(item)).map(item => item.procoreId!));
   const knownItems = new Map(codedItems.map(item => [item.procoreId, item]));
   const isFoodLog = (log: typeof logs[number]) => {
@@ -70,7 +77,7 @@ export async function loadQboDirectCosts(companyId: string, projectId: string, m
       : mappedCatalogPrice({ ...item, catalogItemId: catalogItemId ? String(catalogItemId) : null }, catalog!.items, crosswalk, mappingByLine.get(item.procoreId || ''), !duplicateIds.has(item.procoreId || ''));
     return { ...item, poPrice: null, projectPrice: null, unitCost: price.unitCost, pricingIssue: price.issue, catalogPrice: price.evidence, updatedAt: catalog ? new Date(catalog.fetchedAt) : item.updatedAt };
   });
-  const summary = aggregateDirectCosts(logs.filter(log => !isFoodLog(log) && !ignored.has(aliasByLine.get(log.lineItemId || '') || log.lineItemId || '')).map(log => ({ ...log, id: log.procoreId || log.id })), pricedItems, new Map(aliases.map(a => [a.source_line_item_id, a.target_line_item_id])));
+  const summary = aggregateDirectCosts(billLogs.filter(log => !isFoodLog(log) && !ignored.has(aliasByLine.get(log.lineItemId || '') || log.lineItemId || '')).map(log => ({ ...log, id: log.procoreId || log.id })), pricedItems, aliasByLine);
   const visibleItems = new Set([...summary.lines.map(line => line.procoreLineItemId), ...summary.issueSources.map(source => source.catalogLineItemId)]);
   const includedTimecards = timecards.filter(t => !ignored.has(`labor:${(t.costCodeFullCode || '').trim().replace(/\.L$/i, '') || '(unassigned)'}`));
   const labor = aggregateDirectCostLabor(includedTimecards, laborRates.rates);
@@ -91,6 +98,7 @@ export async function loadQboDirectCosts(companyId: string, projectId: string, m
     companyId, projectId, projectName: project.projectName, projectNumber: project.projectNumber, month,
     vendorName: DIRECT_COST_VENDOR, food: { saved: foodTotal, logCount: foodLogCount, entries: foodEntries.map(entry => ({ id: entry.id, spentOn: entry.spentOn, note: entry.note, amount: entry.amount.toFixed(2), createdBy: entry.createdBy, createdAt: entry.createdAt.toISOString() })) },
     ...summary,
+    excluded: { ...summary.excluded, productionTracking: logs.length - billLogs.length },
     catalogMappingItems: pricedItems.filter(item => !('fixedPrice' in item) && item.procoreId && visibleItems.has(item.procoreId)).map(item => ({ lineItemId: item.procoreId!, description: item.description || 'Unnamed item', costCode: item.costCode, uom: item.uom, issue: item.pricingIssue, projectPrice: !!item.projectPrice, poPrice: !!item.poPrice, catalogName: item.catalogPrice?.name || null, manual: !!mappingByLine.get(item.procoreId!)?.catalogItemId })),
     lines: [...summary.lines.map(l => ({ ...l, lineKey: l.procoreLineItemId, sourceType: 'productivity' as const })), ...labor.lines, ...(foodLine ? [foodLine] : [])],
     issues, labor: { ...labor, proposalId: laborRates.proposalId,

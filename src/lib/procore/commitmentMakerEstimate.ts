@@ -10,6 +10,7 @@ import {
   type CommitmentMakerGroup,
   type CommitmentMakerParseResult,
 } from './commitmentMaker';
+import { addProductionTracking, productionUnit, type ProductionQuantity } from './commitmentTracking';
 
 type RecordValue = Record<string, unknown>;
 export const estimateRecord = (value: unknown): RecordValue =>
@@ -87,6 +88,14 @@ function assemblyItemKey(item: RecordValue): string {
   return JSON.stringify([item.name, identityType, item.manufacturer, item.catalog_number].map(normalizedItemText));
 }
 
+// A supplier/PSI rename can change the catalog name after an estimate was
+// copied. Only use the original ready-mix description inside that same
+// assembly catalog, with identical item metadata and one concrete assignment.
+function readyMixKey(item: RecordValue) {
+  if (!/^ready mix concrete for .+/i.test(text(item.description)) || !text(item.unit) || !text(item.type)) return '';
+  return JSON.stringify([item.description, item.unit, item.type, item.manufacturer, item.catalog_number].map(normalizedItemText));
+}
+
 /** Only copy coding fields; estimate-specific assignments and pricing stay authoritative. */
 export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogItems: RecordValue[],
   assemblyCatalogs: ReadonlyMap<string, RecordValue[]> = new Map()): RecordValue[] {
@@ -109,6 +118,8 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
           const item = estimateRecord(entry);
           const key = assemblyItemKey(item);
           if (key) index.set(key, [...(index.get(key) || []), { assemblyId, item }]);
+          const mix = readyMixKey(item);
+          if (mix) index.set(mix, [...(index.get(mix) || []), { assemblyId, item }]);
           visit(item.sub_items);
         }
       }
@@ -125,7 +136,13 @@ export function enrichPrimaryEstimateBudgetCodes(lines: RecordValue[], catalogIt
   for (const line of lines) {
     const catalogId = primaryEstimateAssemblyCatalogId(line);
     const item = estimateRecord(line.cost_item);
-    const matches = assemblyIndexes.get(catalogId)?.get(assemblyItemKey(item)) || [];
+    const index = assemblyIndexes.get(catalogId);
+    let matches = index?.get(assemblyItemKey(item)) || [];
+    if (!matches.length && !estimateCostType(line) && !text(item.cost_type_code)) {
+      const mixes = index?.get(readyMixKey(item)) || [];
+      if (mixes.every(candidate => normalizeCommitmentMakerCostType(candidate.item.cost_type_code) === 'CON')
+        && new Set(mixes.map(candidate => costCode(candidate.item.cost_code))).size === 1) matches = mixes;
+    }
     const description = normalizedItemText(item.description);
     const exact = description ? matches.filter(candidate => normalizedItemText(candidate.item.description) === description) : [];
     // Procore lets the estimator edit the description on a copied component.
@@ -220,6 +237,8 @@ export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecord
   const groupById = new Map(groupRecords.map(group => [text(group.id), group]));
   const budget = indexProjectBudgetNames(projectBudget);
   const groups = new Map<string, CommitmentMakerGroup>();
+  const measures = new Map<string, ProductionQuantity[]>();
+  const warnings: string[] = [];
   let skippedRows = 0;
   for (const line of [...lines].sort((a, b) => text(a.id).localeCompare(text(b.id), undefined, { numeric: true }))) {
     const item = estimateRecord(line.cost_item);
@@ -234,7 +253,25 @@ export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecord
     const quantity = number(line.quantity ?? line.count);
     const amount = number(line.item_cost);
     const unitCost = hourly ? 0 : number(item.unit_cost) ?? (amount !== null && quantity ? amount / quantity : null);
-    if (isCommitmentMakerExcludedLine(baseCode, description) || isCommitmentMakerEstimateMatchingLine(baseCode, description)
+    const groupId = text(line.group_id || estimateRecord(line.group).id);
+    const groupName = text(groupById.get(groupId)?.name || line.group_name || estimateRecord(line.group).name);
+    const key = groupName.toLowerCase().replace(/\s+/g, ' ');
+    const measureUnit = productionUnit(rawUnit);
+    // Procore splits the displayed Quantity into a drawing takeoff and a
+    // signed manual adjustment. Unpriced measurements never carry PO cost.
+    const excluded = isCommitmentMakerExcludedLine(baseCode, description) || isCommitmentMakerEstimateMatchingLine(baseCode, description);
+    const measurementItem = ['PART', 'ASSEMBLY'].includes(text(item.type).toUpperCase())
+      || (!item.type && !baseCode && ['AREA', 'LINEAR', 'COUNT'].includes(text(line.type).toUpperCase()));
+    if (key && measureUnit && measurementItem && !excluded && !amount && !unitCost && !number(line.labor_cost)) {
+      const measured = (number(line.takeoff_quantity) ?? 0) + (quantity ?? 0);
+      if (measured > 0) {
+        const rows = measures.get(key) || [];
+        rows.push({ uom: measureUnit, quantity: measured });
+        measures.set(key, rows);
+        continue;
+      }
+    }
+    if (excluded
       || (hourly && `${description} ${originalCode}`.toLowerCase().includes('management'))
       || quantity === 0 || (!hourly && amount === 0 && unitCost === 0)) {
       skippedRows += 1;
@@ -243,10 +280,7 @@ export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecord
     if (quantity === null || unitCost === null || !description || !rawUnit) {
       throw new PrimaryEstimateError(`Primary estimate line "${description || text(line.id)}" is missing quantity, cost, or units. Correct it in Procore, then refresh.`);
     }
-    const groupId = text(line.group_id || estimateRecord(line.group).id);
-    const groupName = text(groupById.get(groupId)?.name || line.group_name || estimateRecord(line.group).name);
     if (!groupName) throw new PrimaryEstimateError(`The group for primary estimate line "${description}" could not be read from Procore.`);
-    const key = groupName.toLowerCase().replace(/\s+/g, ' ');
     const group = groups.get(key) || { name: groupName, lineItems: [] };
     const uom = hourly ? 'hours' : ({ cuyd: 'cy', sqft: 'sf', each: 'ea' }[rawUnit] || rawUnit);
     const renamed = text(line.name) && text(item.name) && text(line.name) !== text(item.name);
@@ -260,8 +294,11 @@ export function parsePrimaryCommitmentEstimate(lines: RecordValue[], groupRecord
     groups.set(key, group);
   }
   if (!groups.size) throw new PrimaryEstimateError('The primary estimate has no importable line items.');
-  return { headerRowIndex: -1, groups: [...groups.values()].map(group => ({ ...group,
-    lineItems: consolidateCommitmentMakerLineItems(group.lineItems) })), sourceRowCount: lines.length, skippedRows, warnings: [] };
+  for (const [key, group] of groups) {
+    group.lineItems = consolidateCommitmentMakerLineItems(group.lineItems);
+    addProductionTracking(group, measures.get(key) || [], warnings);
+  }
+  return { headerRowIndex: -1, groups: [...groups.values()], sourceRowCount: lines.length, skippedRows, warnings };
 }
 
 export type EstimateCombination = { selectedNames: string[]; name: string };

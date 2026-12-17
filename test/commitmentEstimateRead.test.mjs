@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import ts from 'typescript';
+import * as tracking from '../src/lib/procore/commitmentTracking.ts';
 import * as maker from '../src/lib/procore/commitmentMaker.ts';
 import { runCommitmentMakerRequest } from '../src/lib/commitmentMakerRequest.ts';
 
@@ -92,7 +93,7 @@ test('a slow 53-item preview completes across HTTP continuations without rereadi
       { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(id => dependencies[id], module, module.exports);
     return module.exports;
   }
-  const logic = load('src/lib/procore/commitmentMakerEstimate.ts', { './commitmentMaker': maker });
+  const logic = load('src/lib/procore/commitmentMakerEstimate.ts', { './commitmentMaker': maker, './commitmentTracking': tracking });
   const primary = { id: 'primary', type: 'ESTIMATE', is_primary: true, updated_at: 'unchanged' };
   const lines = Array.from({ length: 53 }, (_, i) => ({ id: String(i + 1), name: `Item ${i}`, group_id: 'g1', quantity: 1,
     item_cost: 10, cost_item: { id: String(i + 100), unit: 'EA', unit_cost: 10 } }));

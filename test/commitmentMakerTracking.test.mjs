@@ -21,6 +21,29 @@ test('workbook uses the unpriced Quantity column before combining, not Total Qua
   assert.equal(combined.lineItems[0].quantity, 90);
 });
 
+test('workbook title quantities stay with each scope after combining, including bare counts', () => {
+  const titles = ['73.3 Sq Ft. Pit Leveler Bases (2 Each)', '1,200.25 Ln Ft. - Footings', '2 - CF5.5 Column Footings', '4 EA - Piers'];
+  const { groups, warnings } = parseCommitmentMakerRows([
+    ['Cost item', 'Budget Code', 'Quantity', 'UoM (Quantity)', 'Unit Cost'],
+    ...titles.flatMap(title => [[title, '*.*', '', 'Mixed'], ['Labor', '03-300-20-10', 3, 'hours', 0]]),
+  ]);
+  assert.deepEqual(warnings, []);
+  const [combined] = combineCommitmentMakerGroups(groups, titles, '100 SF - Combined');
+  assert.deepEqual(combined.lineItems.filter(isProductionTrackingLine).map(l => [l.quantity, l.uom]),
+    [[73.3, 'sf'], [1200.25, 'lf'], [2, 'ea'], [4, 'ea']]);
+});
+
+test('dimensions, invalid amounts, and scope identifiers do not generate quantities', () => {
+  for (const title of ['11" Building Slab', 'WF3.5 Footings', '03-300-00-10', '0 SF', '-100 LF', '10,30 SF', '2 - 4 EA', '3 CY']) {
+    const { groups, warnings } = parseCommitmentMakerRows([
+      ['Cost item', 'Budget Code', 'Quantity', 'UoM (Quantity)', 'Unit Cost'],
+      [title, '*.*', '', 'Mixed'], ['Labor', '03-300-20-10', 3, 'hours', 0],
+    ]);
+    assert.equal(groups[0].lineItems.some(isProductionTrackingLine), false, title);
+    assert.match(warnings[0], /No production quantity/);
+  }
+});
+
 function setup() {
   const written = [];
   const wbs = [];

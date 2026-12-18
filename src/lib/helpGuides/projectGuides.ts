@@ -590,7 +590,7 @@ export const projectGuides = [
     ],
   }),
   defineGuide('commitment-maker', {
-    updated: '2026-12-17',
+    updated: '2026-12-18',
     purpose: 'Create purchase orders in Procore without typing each line by hand. The page reads a project’s estimate, or the lines of an approved change order, shows you exactly what it will create, checks every line against the project’s budget codes, and then creates the purchase orders in Procore as Approved. Unlike most pages here, the final button changes Procore, so read the preview carefully. Open the page with the **Commitment Maker** button on the Commitments page.',
     steps: [
       {
@@ -622,6 +622,7 @@ export const projectGuides = [
           'For an approved change order, matching lines appear once in the preview and on new PO imports. Commitment Maker adds the quantities and amounts when the budget assignment, description, unit and unit price match. Credits and additions stay separate. A previously posted PO keeps its original lines.',
           'Each proposed purchase order is a row marked **New PO**, **Resume existing** or **Append lines**. Click the row to see its lines: **Budget Code**, **Description**, **Quantity**, **UOM**, **Unit Cost** and **Amount**.',
           'Look for the highlighted **Production Qty** line on estimate POs. It costs $0. Its **Quantity** becomes **Expected Qty** in Field Productivity. A slab titled 133 Sq Ft. with an estimate quantity of 132.50 uses **132.50 SF**.',
+          'When the estimate has no usable quantity, check the beginning of the original group title. For example, **10,300 Sq Ft 11" Building Slab** supplies **10,300 SF**. The 11-inch thickness has no effect on the quantity.',
           'If the code is missing, select **Set up 01-300-10-90.O in Procore** and confirm the project. This adds the company Production Quantities code with the Other cost type to this project and refreshes the preview. It creates no purchase orders and enters no budget amounts.',
           'Cubic-yard (CY) lines accept **Materials (.M)** or **Concrete (.CON)** for the same cost code. If the project has both, the preview uses the source line’s type and defaults to .M when the source specifies neither. If only one type is available, it uses that type. Duplicate matches for the selected type block creation.',
           'A red box headed **Fix these items before creating** lists what is wrong. Correct it in Procore or in the workbook, then preview again.',
@@ -648,7 +649,8 @@ export const projectGuides = [
     data: [
       'Primary estimate: the estimate marked Primary for the project in Procore Bid Board, with its groups and lines.',
       'Each original estimate group uses the displayed **Quantity** of its unpriced measurement rows. Procore combines the drawing takeoff and manual adjustment for each row. The workbook uses the Quantity column. Rows are rounded to two decimals and added within one unit. Square feet take priority over linear feet and counts, so a slab perimeter does not inflate the slab area.',
-      'If no measurement is available, a single identified subcontractor scope can supply its quantity. Equipment and supplies do not count. Groups without a usable quantity appear in warnings. Correct the measurement in the estimate and refresh, or reload the corrected workbook.',
+      'If no measurement is available, a single identified subcontractor scope can supply its quantity. Equipment and supplies do not count. If the estimate still has no usable quantity, Commitment Maker reads a leading SF, LF or EA quantity from the original group title. A count such as **2 - Column Footings** supplies **2 EA**. Combining groups keeps each original quantity.',
+      'If you see **No production quantity**, correct the measurement or start the group title with a quantity and unit. Select **Refresh from Procore** or reload the corrected workbook, then preview again.',
       'Workbook: the rows of the sheet you choose. The sheet needs a header row with cost code, description, quantity, unit and unit cost columns.',
       'Approved change order: the lines of a change order that is approved in Procore now. Lines with no usable quantity, cost or budget code are left out.',
       'During preview the page checks the project’s budget codes, existing purchase orders and vendors in Procore, so each line can be given a valid budget code.',

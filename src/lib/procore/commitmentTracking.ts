@@ -28,6 +28,20 @@ function hundredths(value: number) {
   return Math.round(Math.round(value * 1_000_000) / 10_000);
 }
 
+// Only read the original scope's leading quantity. Later numbers can be
+// slab thicknesses, footing sizes or incidental counts such as "(2 Each)".
+function titleQuantity(title: string): ProductionQuantity | undefined {
+  const match = /^(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(.*)$/.exec(title.trim());
+  if (!match) return;
+  const quantity = hundredths(Number(match[1].replaceAll(",", "") + (match[2] || ""))) / 100;
+  if (!Number.isFinite(quantity) || quantity <= 0) return;
+  const unit = /^(sq\.?\s*ft|square\s*(?:feet|foot)|sf|l(?:n|in)\.?\s*ft|linear\s*(?:feet|foot)|lf|ft|each|ea|count)\b/i.exec(match[3]);
+  const uom = unit && productionUnit(unit[1]);
+  if (uom) return { quantity, uom };
+  // The estimating convention for counts is "2 - CF5.5 Column Footings".
+  if (!match[2] && /^[-–—]\s+[A-Za-z]/.test(match[3])) return { quantity, uom: "ea" };
+}
+
 /** Capture each displayed Quantity before combining POs. Incidental perimeter
  * measurements in an area group must not be added to the installed area. */
 export function addProductionTracking(group: CommitmentMakerGroup, measures: ProductionQuantity[], warnings: string[]) {
@@ -47,8 +61,9 @@ export function addProductionTracking(group: CommitmentMakerGroup, measures: Pro
       production = { quantity: hundredths(scope[0].quantity) / 100, uom: productionUnit(scope[0].uom)! };
     }
   }
-  if (!production || !production.quantity) {
-    warnings.push(`No production quantity for "${group.name}". Check the estimate's SF, LF or EA measurement row.`);
+  if (!production?.quantity) production = titleQuantity(group.name);
+  if (!production) {
+    warnings.push(`No production quantity for "${group.name}". Check the estimate measurement or start the group title with a quantity and SF, LF or EA.`);
     return;
   }
   const tracking: CommitmentMakerLineItem = {

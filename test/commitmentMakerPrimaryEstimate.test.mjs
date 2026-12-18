@@ -82,15 +82,34 @@ test('each original scope gets its own displayed quantity, including after repea
   });
 });
 
-test('use a single subcontract scope quantity, never rental units, purchased SF or numbers in titles', () => {
+test('use the group title only after checking measurements and a single subcontract scope', () => {
   const equipment = line({ name: 'Equipment', quantity: 10, cost_code_type: 'E' });
   const scope = line({ name: 'Wall Subcontractor', quantity: 1, cost_code_type: 'S' });
   const material = line({ name: 'Forms', quantity: 47, cost_item: { unit: 'SQ_FT', unit_cost: 1 } });
-  const parse = rows => logic.parsePrimaryCommitmentEstimate(rows, [{ ...group, name: '999 SF - Walls' }]);
+  const parse = (rows, name = '999 SF - Walls') => logic.parsePrimaryCommitmentEstimate(rows, [{ ...group, name }]);
   assert.equal(parse([equipment, scope]).groups[0].lineItems.find(tracking.isProductionTrackingLine).quantity, 1);
-  const missing = parse([equipment, material]);
+  const fallback = parse([equipment, material]);
+  assert.equal(fallback.groups[0].lineItems.find(tracking.isProductionTrackingLine).quantity, 999);
+  assert.deepEqual(fallback.warnings, []);
+  const missing = parse([equipment, material], 'Walls');
   assert.equal(missing.groups[0].lineItems.some(tracking.isProductionTrackingLine), false);
   assert.match(missing.warnings[0], /No production quantity/);
+});
+
+test('zero estimate measurements use 10,300 SF from the building slab title, ignoring thickness', () => {
+  const name = '10,300 Sq Ft 11" Building Slab';
+  const area = line({ id: '2', quantity: 0, takeoff_quantity: 0, item_cost: 0,
+    cost_item: { type: 'PART', unit: 'SQ_FT', unit_cost: 0 } });
+  const parse = measurement => logic.parsePrimaryCommitmentEstimate([measurement, line()], [{ ...group, name }]);
+  const parsed = parse(area);
+  assert.deepEqual(parsed.warnings, []);
+  const lines = parsed.groups[0].lineItems;
+  assert.equal(lines.length, 2);
+  const tracked = lines.find(tracking.isProductionTrackingLine);
+  assert.deepEqual(maker.commitmentMakerLineCreatePayload({ ...tracked, wbsCodeId: '42' }), {
+    description: tracking.TRACKING_PREFIX + name, quantity: 10300, uom: 'sf', unit_cost: 0, amount: 0, wbs_code_id: '42',
+  });
+  assert.equal(parse({ ...area, takeoff_quantity: 10298.75 }).groups[0].lineItems.find(tracking.isProductionTrackingLine).quantity, 10298.75);
 });
 
 test('credits keep their sign and exclusions match the workbook', () => {

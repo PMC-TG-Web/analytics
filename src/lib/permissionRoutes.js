@@ -3,6 +3,8 @@ import { HELP_GUIDE_SUMMARIES } from './helpGuides/catalog.ts';
 export { apiPagePermissions, independentPermissionForPath, permissionForFeature } from './independentPagePermissions.js';
 
 export const PATH_PERMISSION_RULES = [
+  { prefix: '/operations', permission: 'concrete-operations' },
+  { prefix: '/help/operations', permission: 'concrete-operations' },
   { prefix: '/facebook-posts', permission: 'facebook-posts' },
   { prefix: '/help/facebook-posts', permission: 'facebook-posts' },
   { prefix: '/banquet-bucks', permission: 'banquet-bucks' },
@@ -100,6 +102,7 @@ export const PATH_PERMISSION_RULES = [
 ];
 
 const API_PERMISSION_RULES = [
+  { prefix: '/api/operations', permission: 'concrete-operations' },
   { prefix: '/api/facebook-posts', permission: 'facebook-posts' },
   { prefix: '/api/banquet-bucks', permission: 'banquet-bucks' },
   { prefix: '/api/accounting/pay-stubs', permission: 'pay-stubs' },

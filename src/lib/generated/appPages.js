@@ -272,6 +272,12 @@ export const APP_PAGES = [
     ]
   },
   {
+    "pathname": "/operations",
+    "sources": [
+      "operations/page.tsx"
+    ]
+  },
+  {
     "pathname": "/pm-dashboard",
     "sources": [
       "pm-dashboard/page.tsx"

@@ -11,6 +11,7 @@ export const LEGACY_PERMISSION_FALLBACKS = {
 };
 
 export const FEATURE_PAGES = {
+  'concrete-operations': '/operations',
   'facebook-posts': '/facebook-posts',
   'banquet-bucks': '/banquet-bucks',
   'pay-stubs': '/accounting/pay-stubs',
@@ -116,6 +117,7 @@ export function updateIndependentPagePermission(assigned, path, enabled) {
 // API consumers are reviewed explicitly; discovery never infers or grants API access.
 // Shared endpoints accept any authorized consuming page, without unlocking sibling pages.
 const API_PAGE_RULES = [
+  ['/api/operations', ['/operations']],
   ['/api/banquet-bucks', ['/banquet-bucks', '/banquet-bucks/auction', '/banquet-bucks/voting']],
   ['/api/accounting/pay-stubs', ['/accounting/pay-stubs']],
   ['/api/accounting/job-closeout', ['/accounting/job-closeout']],

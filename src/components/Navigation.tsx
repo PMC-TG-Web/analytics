@@ -30,6 +30,7 @@ const navLinks: NavLink[] = [
   { href: "/projects", label: "Projects", page: "projects" },
   { href: "/procore", label: "Procore", page: "procore" },
   { href: "/kpi", label: "KPI", page: "kpi" },
+  { href: "/operations", label: "Operations", page: "concrete-operations" },
   { href: "/wip", label: "WIP", page: "wip" },
   { href: "/steel-needs", label: "Steel needs", page: "steel-needs" },
   { href: "/crew-management", label: "Crew Management", page: "crew-management" },

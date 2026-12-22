@@ -23,7 +23,7 @@ export default function AppChrome({ children }: { children: ReactNode }) {
   const pathname = usePathname() || "/";
   const guide = getHelpGuideSummaryForPath(pathname);
   const showGlobalNav = shouldShowGlobalNav(pathname);
-  const hideNavOnMobile = pathname === "/analytics" || pathname.startsWith("/analytics/");
+  const hideNavOnMobile = pathname === "/operations" || pathname === "/analytics" || pathname.startsWith("/analytics/");
   const contentClassName = !showGlobalNav
     ? "app-content"
     : hideNavOnMobile

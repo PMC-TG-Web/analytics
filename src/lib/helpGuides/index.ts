@@ -3,6 +3,7 @@ import { qboProjectProfitabilityGuide } from './qboProjectProfitability.ts';
 import { reportGuides, productivityGuides } from './reportGuides.ts';
 import { projectGuides } from './projectGuides.ts';
 import { operationsGuides } from './operationsGuides.ts';
+import { operationsGuide } from './operations.ts';
 import { peopleGuides } from './peopleGuides.ts';
 import { adminGuides } from './adminGuides.ts';
 import { payStubsGuide } from './payStubs.ts';
@@ -13,6 +14,7 @@ export { HELP_GUIDE_SUMMARIES, canAccessHelpGuide, groupHelpGuidesByCategory, he
 
 // Add catalog metadata, detailed content, and the matching permission route together.
 export const HELP_GUIDES: readonly HelpGuide[] = [
+  operationsGuide,
   ...operationsGuides, ...projectGuides, ...reportGuides, ...productivityGuides,
   qboProjectProfitabilityGuide, payStubsGuide, facebookPostsGuide, ...peopleGuides, ...adminGuides,
 ];

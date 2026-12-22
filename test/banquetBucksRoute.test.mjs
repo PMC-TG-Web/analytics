@@ -94,6 +94,17 @@ test('voting-only users can vote but cannot change bucks, items or transfer resu
   assert.equal((await auctioneer.POST(post(award))).status, 200);
 });
 
+test('resetting points and items requires auction access, a reviewed version and an online request', async () => {
+  const reset = { year: 2026, action: { type: 'resetPointsAndItems', expectedUpdatedAt: '2026-12-22T12:00:00.000Z' } };
+  const voter = setup({ pages: ['page:/banquet-bucks/voting'] });
+  assert.equal((await voter.POST(post(reset))).status, 403);
+  const admin = setup();
+  assert.equal((await admin.POST(post({ year: 2026, action: { type: 'resetPointsAndItems' } }))).status, 400);
+  assert.equal((await admin.POST(post({ ...reset, change: { id: crypto.randomUUID(), account: 'user%40example.com' } }))).status, 400);
+  assert.equal((await admin.POST(post(reset))).status, 200);
+  assert.deepEqual(admin.calls.writes, [{ ...reset, email: 'user@example.com' }]);
+});
+
 test('rule errors keep their message and status while database failures stay generic', async () => {
   const rule = await setup({ fail: new BanquetActionError('Item #1 was already awarded to Pat.') }).POST(post(award));
   assert.equal(rule.status, 409); assert.equal((await rule.json()).error, 'Item #1 was already awarded to Pat.');

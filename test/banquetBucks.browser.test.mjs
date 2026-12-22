@@ -8,6 +8,63 @@ const enabled = process.env.BANQUET_BUCKS_BROWSER_TEST === '1';
 const base = process.env.BANQUET_BUCKS_TEST_URL || 'http://localhost:3000';
 const screenshotDirectory = process.env.BANQUET_BUCKS_SCREENSHOTS;
 
+test('reset keeps the roster and returns an open auction to item 1 after confirmation', { skip: !enabled, timeout: 65_000 }, async () => {
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext();
+  const version = '2026-12-22T10:00:00.000Z';
+  const state = { year: 2026, years: [2026], nextAuctionItem: 3, updatedAt: version, participants: [
+    { id: 'pat', name: 'Pat Example', bucks: 200, hireDate: null, yearsEmployed: null, games: {}, items: [{ itemNumber: 1, price: 100 }], votes: {} },
+    { id: 'sam', name: 'Sam Example', bucks: 50, hireDate: null, yearsEmployed: null, games: {}, items: [], votes: {} },
+  ] };
+  const posts = [];
+  await context.route('**/api/banquet-bucks?*', route => route.fulfill({
+    headers: { 'X-Banquet-Account': 'operator%40example.test', 'X-Banquet-Access': 'auction' }, json: state,
+  }));
+  await context.route('**/api/banquet-bucks', route => {
+    posts.push(route.request().postDataJSON());
+    state.updatedAt = '2026-12-22T10:05:00.000Z';
+    state.nextAuctionItem = 1;
+    state.participants[0].items = [];
+    state.participants[0].bucks = 300;
+    return route.fulfill({ json: { state, message: 'Restored starting points.' } });
+  });
+  try {
+    const auction = await context.newPage();
+    await auction.goto(`${base}/banquet-bucks/auction?year=2026`);
+    const points = await context.newPage();
+    await points.goto(`${base}/banquet-bucks?year=2026`);
+    await points.getByText(/2 participants · 250 bucks remaining/).waitFor();
+    const reset = points.getByRole('button', { name: 'Reset Points & Items' });
+    await context.setOffline(true);
+    await points.getByText(/Offline · Last sync/).waitFor();
+    assert.ok(await reset.isDisabled());
+    await context.setOffline(false);
+    await points.getByText(/^Online · (Ready offline|Backup saved)/).waitFor();
+    const item = auction.getByLabel('Auction item number');
+    await item.fill('25');
+    await points.getByLabel('Find employee').fill('Pat');
+    let prompt;
+    points.once('dialog', dialog => { prompt = dialog.message(); return dialog.dismiss(); });
+    await reset.click();
+    assert.match(prompt, /2026.*Keep all 2 employees.*original starting points.*item #1/s);
+    assert.equal(posts.length, 0);
+    points.once('dialog', dialog => dialog.accept());
+    await reset.click();
+    await points.getByText('Restored starting points.').waitFor();
+    assert.deepEqual(posts, [{ year: 2026, action: { type: 'resetPointsAndItems', expectedUpdatedAt: version } }]);
+    await points.getByText(/2 participants · 350 bucks remaining/).waitFor();
+    assert.equal(await points.getByRole('cell').filter({ hasText: /Example/ }).count(), 2);
+    await auction.getByText(/Ready for the first winner/).waitFor();
+    assert.equal(await item.inputValue(), '1');
+    await context.setOffline(true);
+    await points.getByText(/Offline · Last sync/).waitFor();
+    await points.getByText(/2 participants · 350 bucks remaining/).waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
 test('offline sales survive a lost acknowledgement and sync once, with conflicts held for review', { skip: !enabled, timeout: 65_000 }, async () => {
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

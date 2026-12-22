@@ -37,6 +37,14 @@ export default function BanquetAuctionPage() {
   const sales = participants.flatMap(person => person.items.map(item => ({ ...item, name: person.name })))
     .sort((a, b) => (b.awardedAt ?? '').localeCompare(a.awardedAt ?? '') || b.itemNumber - a.itemNumber);
 
+  // Discard a typed number when another tab restarts the auction, but keep it across normal polls.
+  const started = nextItem !== 1 || sales.length > 0;
+  const [wasStarted, setWasStarted] = useState(started);
+  if (started !== wasStarted) {
+    setWasStarted(started);
+    if (!started) setCustomItem('');
+  }
+
   useEffect(() => {
     if (!suggestionsOpen) return;
     const closeOnOutsidePress = (event: PointerEvent) => {

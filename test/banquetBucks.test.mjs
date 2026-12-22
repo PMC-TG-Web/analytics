@@ -152,6 +152,7 @@ test('offline auction edits check balances, restore returned items and avoid dup
   assert.equal(skipped.state.nextAuctionItem, 3);
   assert.equal(new Set(skipped.pending.map(entry => entry.id)).size, 3);
   assert.throws(() => queueBanquetChange(skipped, { type: 'resetEvent' }), /connection/);
+  assert.throws(() => queueBanquetChange(skipped, { type: 'resetPointsAndItems', expectedUpdatedAt: '2026-12-22T12:00:00.000Z' }), /connection/);
 });
 
 test('offline games, votes and balance adjustments use the same per-person rules', () => {

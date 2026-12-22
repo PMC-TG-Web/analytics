@@ -83,6 +83,7 @@ export type BanquetAction =
   | { type: 'vote'; participantId: string; category: VotingCategory; delta: 1 | -1 }
   | { type: 'resetVotes' }
   | { type: 'transferVotes' }
+  | { type: 'resetPointsAndItems'; expectedUpdatedAt: string }
   | { type: 'resetEvent' };
 
 /** Actions a voting-only user may perform; everything else needs the auction page. */
@@ -182,6 +183,9 @@ export function parseBanquetAction(value: unknown): BanquetAction | null {
     case 'vote':
       return isId(input.participantId) && isCategory(input.category) && (input.delta === 1 || input.delta === -1)
         ? { type: 'vote', participantId: input.participantId, category: input.category, delta: input.delta } : null;
+    case 'resetPointsAndItems':
+      return typeof input.expectedUpdatedAt === 'string' && Number.isFinite(Date.parse(input.expectedUpdatedAt))
+        ? { type: input.type, expectedUpdatedAt: input.expectedUpdatedAt } : null;
     case 'resetVotes':
     case 'transferVotes':
     case 'resetEvent':

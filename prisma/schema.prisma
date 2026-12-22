@@ -3274,6 +3274,7 @@ model BanquetBucksParticipant {
   nameKey       String                     @map("name_key")
   hireDate      DateTime?                  @map("hire_date") @db.Date
   yearsEmployed Float?                     @map("years_employed")
+  startingBucks Int                        @map("starting_bucks")
   bucks         Int
   createdBy     String                     @map("created_by")
   createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)

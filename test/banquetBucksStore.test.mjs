@@ -101,6 +101,26 @@ test('Banquet Bucks store keeps balances, items, games and votes consistent in P
     assert.equal(person(state, 'Bob').bucks, before.Bob + 125);
     assert.equal(person(state, 'Ann').bucks, before.Ann + 100);
 
+    const stale = { type: 'resetPointsAndItems', expectedUpdatedAt: state.updatedAt };
+    await run({ type: 'addParticipant', participant: { name: 'Dee', hireDate: null, yearsEmployed: null, bucks: 75 } });
+    ({ state } = await run({ type: 'awardItem', participantId: bob, itemNumber: 5, price: 10 }));
+    await rejects(stale, /banquet changed/);
+    assert.deepEqual(await loadBanquetState(db, YEAR), state, 'a stale confirmation cannot clear a later sale');
+    const startingPoints = { Ann: 300, Bob: 100, Cy: 50, Dee: 75 };
+    const expected = state.participants.map(p => ({ ...p, bucks: startingPoints[p.name], items: [], games: {} }));
+    ({ state } = await run({ type: 'resetPointsAndItems', expectedUpdatedAt: state.updatedAt }));
+    assert.deepEqual(state.participants, expected, 'restore starting points including adjustments, retaining IDs, hire dates and votes');
+    assert.equal(state.nextAuctionItem, 1);
+    assert.deepEqual((await send(adjust)).state, state, 'retrying an old receipt must not reapply a cleared adjustment');
+    assert.deepEqual(await loadBanquetState(db, YEAR), state);
+    ({ state } = await run({ type: 'awardItem', participantId: ann, itemNumber: 1, price: 100 }));
+    assert.equal(person(state, 'Ann').bucks, 200);
+    assert.equal(state.nextAuctionItem, 2);
+    ({ state } = await run({ type: 'transferVotes' }));
+    assert.equal(person(state, 'Ann').bucks, 300, 'votes can be paid again after reset');
+    ({ state } = await run({ type: 'resetPointsAndItems', expectedUpdatedAt: state.updatedAt }));
+    assert.deepEqual(state.participants, expected, 'each reset uses the same starting balances');
+
     ({ state } = await run({ type: 'resetEvent' }));
     assert.deepEqual(state.participants, []); assert.equal(state.nextAuctionItem, 1);
   } finally {

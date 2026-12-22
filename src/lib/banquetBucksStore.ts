@@ -66,7 +66,7 @@ async function participantFor(tx: Tx, year: number, participantId: string) {
 
 const participantData = (year: number, actor: string, input: ParticipantInput) => ({
   year, name: input.name, nameKey: participantNameKey(input.name), hireDate: toDate(input.hireDate),
-  yearsEmployed: input.yearsEmployed, bucks: input.bucks, createdBy: actor,
+  yearsEmployed: input.yearsEmployed, startingBucks: input.bucks, bucks: input.bucks, createdBy: actor,
 });
 
 async function advancePast(tx: Tx, year: number, itemNumber: number) {
@@ -185,6 +185,16 @@ async function applyInTransaction(tx: Tx, year: number, action: BanquetAction, a
       }
       return awarded ? `Voting results applied: ${awarded} awards.` : 'No votes have been recorded yet.';
     }
+    case 'resetPointsAndItems': {
+      // Restore each employee from their own starting balance without replacing IDs or votes.
+      await tx.$executeRaw`
+        UPDATE banquet_bucks_participants SET bucks = starting_bucks, updated_at = NOW()
+        WHERE year = ${year}`;
+      await tx.banquetBucksGameAward.deleteMany({ where: { participant: { year } } });
+      await tx.banquetBucksAuctionAward.deleteMany({ where: { year } });
+      await tx.banquetBucksEvent.update({ where: { year }, data: { nextAuctionItem: 1 } });
+      return `Restored ${year} starting points and cleared awards and sales. Employees and votes kept. Item #1 is up next.`;
+    }
     case 'resetEvent': {
       await tx.banquetBucksParticipant.deleteMany({ where: { year } });
       await tx.banquetBucksEvent.update({ where: { year }, data: { nextAuctionItem: 1 } });
@@ -197,6 +207,9 @@ export async function applyBanquetAction(db: Db, year: number, action: BanquetAc
   try {
     return await db.$transaction(async tx => {
       const event = await lockEvent(tx, year, actor);
+      if (action.type === 'resetPointsAndItems' && action.expectedUpdatedAt !== event.updated_at.toISOString()) {
+        throw new BanquetActionError('The banquet changed. Refresh and review the points before resetting.');
+      }
       const updatedAt = new Date(Math.max(Date.now(), event.updated_at.getTime() + 1));
       if (change) {
         // Reserve a unique receipt inside the year lock. A failed action rolls back its receipt too.

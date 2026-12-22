@@ -32,6 +32,18 @@ export default function BanquetBucksPage() {
   }, [sortedParticipants, search]);
   const totalBucks = participants.reduce((sum, participant) => sum + participant.bucks, 0);
   const yearChoices = [...new Set([...(state?.years ?? []), currentBanquetYear(), currentBanquetYear() + 1, year])].sort((a, b) => b - a);
+  const canReset = onlineOnly && !saving && !loading && !!state?.updatedAt && participants.length > 0 && !readingFile && !review;
+
+  const resetPointsAndItems = async () => {
+    if (!canReset || !state?.updatedAt) return;
+    if (!confirm([
+      `Reset points and items for ${year}?`,
+      `Keep all ${participants.length} employees and their vote counts. Restore each employee’s original starting points.`,
+      'Remove point adjustments, game awards, voting payouts and all sales. Restart at item #1.',
+      'This cannot be undone.',
+    ].join('\n\n'))) return;
+    if (await run({ type: 'resetPointsAndItems', expectedUpdatedAt: state.updatedAt })) setSearch('');
+  };
 
   const upload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -106,9 +118,10 @@ export default function BanquetBucksPage() {
       <label className={`${styles.button} ${styles.upload}`}>📁 Upload Employee File
         <input type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving || !!readingFile || !onlineOnly} />
       </label>
-      <button className={`${styles.button} ${styles.red}`} disabled={saving || !participants.length || !onlineOnly}
-        onClick={() => { if (confirm(`Delete ALL ${year} participants, awards, auction items and votes? This cannot be undone.`)) void run({ type: 'resetEvent' }); }}>
-        Clear {year}
+      <button type="button" className={`${styles.button} ${styles.orange}`} disabled={!canReset}
+        title={onlineOnly ? 'Restore starting points and restart at item #1. Keep employees and votes.' : 'Reconnect and sync pending changes first.'}
+        onClick={resetPointsAndItems}>
+        Reset Points &amp; Items
       </button>
       <Link href="/help/banquet-bucks" className={`${styles.button} ${styles.blue}`}>Info / Help</Link>
       </>}
@@ -192,6 +205,10 @@ export default function BanquetBucksPage() {
       <button type="submit" className={`${styles.button} ${styles.purple}`} disabled={saving || !onlineOnly}>Add Participant</button>
       </div>
     </form>}
+    {!projectorView && !!participants.length && <button type="button" className={`${styles.button} ${styles.red}`} disabled={!canReset}
+      onClick={() => { if (confirm(`Delete ALL ${year} employees, awards, auction items and votes? To keep employees, cancel and use Reset Points & Items instead. This cannot be undone.`)) void run({ type: 'resetEvent' }); }}>
+      Delete {year} Roster &amp; Results
+    </button>}
     </div>
   </main>;
 }

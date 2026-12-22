@@ -308,7 +308,13 @@ export const peopleGuides = [
         'The item number advances automatically after a sale. Press **Skip Current Item** to move past an unsold item.',
         'In Sold Items, press **Undo Sale** to refund the buyer and put the returned number back in **Auction item #**. When you sell it again or skip it, the auction advances past any items already sold.',
       ] },
-      { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. **Clear** followed by the year deletes everything for that year after you confirm.' },
+      { title: 'Download the results', body: 'Press **📥 Download Excel** for a spreadsheet of every employee with their bucks, winnings and items. Save a copy before resetting if you need the results.' },
+      { title: 'Restart the auction and keep employees', body: [
+        'Connect to the internet and let all devices finish syncing. On the Points Table, select the year and press **Reset Points & Items**. Check the year and employee count before you confirm. This affects everyone for that year, even when the list is filtered.',
+        'Each employee gets their original starting points from the file or Add Participant form. This clears point adjustments, game awards, voting payouts and sold items. The auction starts at item #1 again.',
+        'Employees and vote counts stay in place. Transfer the voting results again if you want to restore those payouts.',
+        'You cannot undo a reset. The separate **Delete Roster & Results** button below Add Participant also removes the employees and votes for the displayed year.',
+      ] },
     ],
     data: [
       'Employees, winnings, votes and auction items are typed in or uploaded on these pages and saved in the application by banquet year.',

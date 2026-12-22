@@ -351,9 +351,9 @@ test('projector view shows all employee balances, retains awards, and updates fo
     assert.equal(await auction.getByRole('region', { name: 'Auction winner announcement' }).count(), 0, 'auction entry stays free of announcements');
     await screenshot(points, 'projector-winner');
 
-    await points.clock.fastForward(29_000);
-    assert.ok(await announcement.isVisible(), 'announcement remains up for 29 seconds');
-    await points.clock.fastForward(1000);
+    await points.clock.fastForward(3_000);
+    assert.ok(await announcement.isVisible(), 'announcement is still visible after 3 seconds');
+    await points.clock.fastForward(1_000);
     await announcement.waitFor({ state: 'hidden' });
     await points.clock.resume();
     await checkBoard(points, 29);

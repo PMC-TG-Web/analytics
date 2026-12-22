@@ -17,7 +17,7 @@ export default function WinnerAnnouncement({ state }: { state: BanquetState | nu
 
   useEffect(() => {
     if (!winner) return;
-    const timer = window.setTimeout(() => setWinner(null), 30_000);
+    const timer = window.setTimeout(() => setWinner(null), 4_000);
     return () => window.clearTimeout(timer);
   }, [winner]);
 

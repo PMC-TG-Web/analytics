@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import { readBanquetEmployeeFile } from '../src/lib/banquetEmployeeUpload.ts';
+import { queueBanquetChange } from '../src/lib/banquetOffline.ts';
 import {
   nextOpenItem, parseBanquetAction, parseBanquetYear, parseEmployeeFile, parseHireDate, rankVotingResults, banquetExportRows, newAuctionWinner,
 } from '../src/lib/banquetBucks.ts';
@@ -130,6 +131,43 @@ test('Banquet Bucks has independent page/API/help access, supporting pages and a
 const auctionState = (items = [], bucks = 300, year = 2025) => ({
   year, years: [year], nextAuctionItem: 1, updatedAt: null,
   participants: [{ id: 'pat', name: 'Pat Smith', hireDate: null, yearsEmployed: null, bucks, games: {}, votes: {}, items }],
+});
+
+test('offline auction edits check balances, restore returned items and avoid duplicate announcements on sync', () => {
+  const original = { state: auctionState([{ itemNumber: 2, price: 25 }]), pending: [], syncedAt: 0 };
+  const sale = { type: 'awardItem', participantId: 'pat', itemNumber: 1, price: 80 };
+  const sold = queueBanquetChange(original, sale);
+  assert.equal(original.state.participants[0].bucks, 300);
+  assert.equal(sold.state.participants[0].bucks, 220);
+  assert.equal(sold.state.nextAuctionItem, 3);
+  assert.equal(newAuctionWinner(original.state, sold.state).itemNumber, 1);
+  const confirmed = auctionState([{ itemNumber: 2, price: 25 }, { itemNumber: 1, price: 80, awardedAt: '2026-12-22T14:00:01Z' }], 220);
+  assert.equal(newAuctionWinner(sold.state, confirmed), null);
+  assert.throws(() => queueBanquetChange(sold, sale), /already sold/);
+  assert.throws(() => queueBanquetChange(sold, { ...sale, itemNumber: 3, price: 221 }), /220 bucks/);
+  const returned = queueBanquetChange(sold, { type: 'undoItem', itemNumber: 1 });
+  assert.equal(returned.state.nextAuctionItem, 1);
+  assert.equal(returned.state.participants[0].bucks, 300);
+  const skipped = queueBanquetChange(returned, { type: 'skipItem', itemNumber: 1 });
+  assert.equal(skipped.state.nextAuctionItem, 3);
+  assert.equal(new Set(skipped.pending.map(entry => entry.id)).size, 3);
+  assert.throws(() => queueBanquetChange(skipped, { type: 'resetEvent' }), /connection/);
+});
+
+test('offline games, votes and balance adjustments use the same per-person rules', () => {
+  let copy = { state: auctionState(), pending: [], syncedAt: 0 };
+  const apply = action => { copy = queueBanquetChange(copy, { participantId: 'pat', ...action }); };
+  const win = { type: 'awardGame', game: 'rebarPieces', amount: 30 };
+  apply(win);
+  assert.equal(copy.state.participants[0].bucks, 330);
+  assert.throws(() => apply(win), /already won/);
+  apply({ type: 'undoGame', game: win.game });
+  assert.equal(copy.state.participants[0].bucks, 300);
+  apply({ type: 'adjustBucks', delta: -400 });
+  assert.equal(copy.state.participants[0].bucks, 0);
+  apply({ type: 'vote', category: 'safety', delta: 1 });
+  assert.equal(copy.state.participants[0].votes.safety, 1);
+  assert.equal(copy.pending.length, 4);
 });
 
 test('winner announcements use saved sale balances, never initial loads, balance adjustments, refunds or a different year', () => {

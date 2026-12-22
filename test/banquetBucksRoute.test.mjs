@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { validateCsrfRequest } from '../src/lib/csrfProtection.ts';
-import { parseBanquetAction, parseBanquetYear, VOTING_ACTIONS } from '../src/lib/banquetBucks.ts';
+import { canQueueBanquetAction, parseBanquetAction, parseBanquetYear, VOTING_ACTIONS } from '../src/lib/banquetBucks.ts';
 
 const compiled = ts.transpileModule(readFileSync('src/app/api/banquet-bucks/route.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
@@ -19,16 +19,16 @@ function setup({ actor = 'user@example.com', pages = ['page:/banquet-bucks'], fa
     '@/lib/requestUser': { getRequestUserEmail: async () => actor },
     '@/lib/permissions': { hasDatabasePageAccess: async (_db, email, page) => { assert.equal(email, actor); return pages.includes(page); } },
     '@/lib/csrfProtection': { validateCsrfRequest },
-    '@/lib/banquetBucks': { parseBanquetAction, parseBanquetYear, VOTING_ACTIONS },
+    '@/lib/banquetBucks': { canQueueBanquetAction, parseBanquetAction, parseBanquetYear, VOTING_ACTIONS },
     '@/lib/banquetBucksStore': {
       BanquetActionError,
       loadBanquetState: async (_db, year) => { calls.reads++; if (fail) throw fail; return { year, participants: [] }; },
       applyBanquetAction: async (_db, year, action, email) => { calls.writes.push({ year, action, email }); if (fail) throw fail; return { message: 'Saved.', state: { year } }; },
     },
   };
-  const module = { exports: {} };
-  new Function('require', 'module', 'exports', compiled)(id => { assert.ok(id in mocks, id); return mocks[id]; }, module, module.exports);
-  return { ...module.exports, calls };
+  const compiledRoute = { exports: {} };
+  new Function('require', 'module', 'exports', compiled)(id => { assert.ok(id in mocks, id); return mocks[id]; }, compiledRoute, compiledRoute.exports);
+  return { ...compiledRoute.exports, calls };
 }
 
 const get = (query = '') => ({ nextUrl: new URL(`https://example.com/api/banquet-bucks${query}`) });
@@ -37,6 +37,21 @@ const post = (body, origin = 'https://example.com') => new Request('https://exam
 });
 const vote = { year: 2026, action: { type: 'vote', participantId: 'p1', category: 'mvp', delta: 1 } };
 const award = { year: 2026, action: { type: 'awardItem', participantId: 'p1', itemNumber: 1, price: 50 } };
+
+test('offline requests are bound to the authenticated account, allowed actions and page permissions', async () => {
+  const voter = setup({ pages: ['page:/banquet-bucks/voting'] });
+  const data = await voter.GET(get('?year=2026'));
+  const account = data.headers.get('X-Banquet-Account');
+  assert.equal(account, 'user%40example.com');
+  assert.equal(data.headers.get('X-Banquet-Access'), 'voting');
+  const change = { id: crypto.randomUUID(), account, expectedUpdatedAt: '2026-12-22T10:00:00.000Z' };
+  assert.equal((await voter.POST(post({ ...vote, change }))).status, 200);
+  assert.equal((await voter.POST(post({ ...award, change }))).status, 403);
+  assert.equal((await voter.POST(post({ ...vote, change: { ...change, account: 'other' } }))).status, 403);
+  assert.equal((await voter.POST(post({ ...vote, change: { ...change, id: 'bad' } }))).status, 400);
+  assert.equal((await voter.POST(post({ ...vote, action: { type: 'resetVotes' }, change }))).status, 400);
+  assert.equal(voter.calls.writes.length, 1);
+});
 
 test('reads require sign-in and auction or voting page access before loading', async () => {
   for (const [options, status] of [[{ actor: null }, 401], [{ pages: [] }, 403]]) {

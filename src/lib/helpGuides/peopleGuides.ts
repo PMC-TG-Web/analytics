@@ -268,8 +268,8 @@ export const peopleGuides = [
     ],
   }),
   defineGuide('banquet-bucks', {
-    updated: '2026-12-17',
-    purpose: 'Use this page to run the company banquet. Each employee starts with Banquet Bucks, wins more in the banquet games and award voting, and spends them on numbered auction items. Everything is saved in the application by banquet year, so several people on different computers see the same balances.',
+    updated: '2026-12-22',
+    purpose: 'Run the company banquet, award points and record auction sales. Connected devices share the saved balances for the selected year. During an outage, this browser keeps your changes until they sync.',
     steps: [
       { title: 'Choose the banquet year', body: [
         'The year box at the top starts on the current year. Each year has its own employees, awards, votes and auction items.',
@@ -281,6 +281,12 @@ export const peopleGuides = [
         'The standard Employee Name, Hire Date, Years and Banquet Bucks columns also work, as do two columns with just a name and bucks. Starting balances must be whole numbers.',
         'Review the filename, employee count and any problem rows. Press **Load employees** for the displayed year to replace its roster and clear its awards, auction items and votes. Press **Cancel** to keep the saved roster.',
         'To add one person, fill in **Add participant** at the bottom and press **Add participant**.',
+      ] },
+      { title: 'Prepare for a Wi-Fi outage', body: [
+        'Sign in on the computer you will use at the banquet. Select the year and open the Points Table, Auction and Voting pages while connected. Check for **Online · Ready offline** on each page you plan to use. If the page says **Keep this tab open**, leave that tab open throughout the event.',
+        'If the connection drops, use one computer and the same browser for sales, returns, skips, game awards, point adjustments and votes. Other devices will catch up after syncing. For a projector, use a second window in the same browser profile.',
+        'The pending count shows how many changes are saved on this device. Keep the browser open until it reconnects and the count clears. If you closed a prepared page, reopen it in the same browser and select the same year. Offline access lasts up to 12 hours after the last connection. Sign in again with the same account to recover pending changes after that.',
+        'Adding employees, uploading a roster, clearing the year, resetting votes and transferring voting results require a connection and a completed sync.',
       ] },
       { title: 'Award game winnings', body: [
         'Each game column has an **Award** button. Press it on the winner’s row, type the bucks won and press **✓** (or Enter).',
@@ -307,7 +313,7 @@ export const peopleGuides = [
     data: [
       'Employees, winnings, votes and auction items are typed in or uploaded on these pages and saved in the application by banquet year.',
       'Visible pages refresh about every 3 seconds and whenever you return to the window. Tabs in the same browser also refresh immediately after a saved change. Press **Refresh** to check at once.',
-      'Every change is checked on the server: a person cannot spend more bucks than they have, and an item cannot be sold twice.',
+      'The browser checks balances and item numbers offline. The server checks each change again when you reconnect. Keep the same browser profile and site. Clearing site data or closing a private browsing session can erase pending changes.',
       'Employee names are not taken from payroll or the employee list; they come only from the uploaded file or the Add participant form.',
     ],
     terms: [
@@ -318,6 +324,8 @@ export const peopleGuides = [
     ],
     example: 'Pat starts with 300 bucks, wins Yardage for 50 and is voted second for MVP (100). Pat now has 450. Pat wins item #12 for 400, leaving 50, and the bar moves on to item #13.',
     checks: [
+      'If sync pauses, open **Review pending changes** and record the entries. Check the shared roster and sold items from a connected device. After you have a copy, discard the pending changes to reload the server data and enter only the missing changes.',
+      'If the browser reports that offline backup is unavailable, use a regular browser window with site storage enabled and stay connected until the backup is ready. Reopen the same year to resume. Uploading the employee file again replaces the roster.',
       'A change does not appear on another computer: wait a few seconds or press **Refresh**. Both computers must have the same year selected.',
       'Award item says there are not enough bucks: check the winning price and the person’s balance. Use **Adjust** only if the balance itself is wrong.',
       'An item is already sold: use **Undo Sale** on the Auction page before awarding it again.',

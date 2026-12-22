@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BANQUET_GAMES, VOTING_CATEGORIES, VOTING_PAYOUTS, rankVotingResults } from '@/lib/banquetBucks';
 import styles from '../BanquetBucks.module.css';
+import BanquetConnection from '../BanquetConnection';
 import { useBanquetBucks } from '../useBanquetBucks';
 
 const categoryLabel = (category: string) => category === 'mvp' ? 'MVP' : BANQUET_GAMES.find(game => game.key === category)?.label ?? category;
 
 export default function BanquetVotingPage() {
-  const { year, state, loading, saving, error, message, reload, run } = useBanquetBucks();
+  const { year, state, loading, saving, error, message, reload, run, connection, onlineOnly } = useBanquetBucks();
   const [showResults, setShowResults] = useState(false);
   const resultsDialog = useRef<HTMLDialogElement>(null);
   const participants = useMemo(() => state?.participants ?? [], [state]);
@@ -25,12 +26,13 @@ export default function BanquetVotingPage() {
     setShowResults(false);
   };
 
-  return <main className={styles.page}>
+  return <main data-banquet-page className={styles.page}>
     <div className={styles.container}>
     <header className={styles.heading}>
       <div className={styles.headingText}>
         <h1>🗳️ Banquet Awards Voting</h1>
         <p className={styles.summary}>Banquet {year} · {totalVotes} votes recorded · Top five win {VOTING_PAYOUTS.join(', ')} bucks; ties share a place</p>
+        <BanquetConnection {...connection} />
       </div>
     </header>
 
@@ -38,7 +40,7 @@ export default function BanquetVotingPage() {
       <Link href={`/banquet-bucks?year=${year}`} className={`${styles.button} ${styles.blue}`}>← Back to Points Table</Link>
       <button className={`${styles.button} ${styles.purple}`} disabled={!totalVotes}
         onClick={() => setShowResults(true)}>✓ Done - Show Results</button>
-      <button className={`${styles.button} ${styles.red}`} disabled={saving || !totalVotes}
+      <button className={`${styles.button} ${styles.red}`} disabled={saving || !totalVotes || !onlineOnly}
         onClick={() => { if (confirm(`Reset all ${year} votes? This cannot be undone.`)) void run({ type: 'resetVotes' }); }}>Reset All Votes</button>
       <Link href="/help/banquet-bucks" className={`${styles.button} ${styles.blue}`}>Info / Help</Link>
       <button className={`${styles.button} ${styles.green}`} onClick={() => void reload()} disabled={loading || saving}>{loading ? 'Refreshing…' : 'Refresh'}</button>
@@ -59,7 +61,7 @@ export default function BanquetVotingPage() {
         <h2 id="banquet-voting-results-title">🏆 Voting Results - Top 5 Per Category</h2>
         <button type="button" className={styles.closeButton} aria-label="Close voting results" autoFocus onClick={closeResults}>×</button>
       </div>
-      <button className={`${styles.button} ${styles.green} ${styles.transferButton}`} disabled={saving}
+      <button className={`${styles.button} ${styles.green} ${styles.transferButton}`} disabled={saving || !onlineOnly}
         onClick={() => { if (confirm('Apply these results to the auction? Each category with votes is set to exactly these winners and amounts; applying again does not double-count.')) void run({ type: 'transferVotes' }); }}>
         ✅ Transfer Bucks to Auction Page</button>
       <div className={styles.resultsGrid}>

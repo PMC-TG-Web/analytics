@@ -32,7 +32,7 @@ export type BanquetParticipant = {
   yearsEmployed: number | null;
   bucks: number;
   games: Partial<Record<BanquetGame, { amount: number; source: 'manual' | 'voting' }>>;
-  items: { itemNumber: number; price: number; awardedAt?: string }[];
+  items: { itemNumber: number; price: number; awardedAt?: string; pending?: boolean }[];
   votes: Partial<Record<VotingCategory, number>>;
 };
 
@@ -61,7 +61,8 @@ export function newAuctionWinner(previous: BanquetState | null, next: BanquetSta
     `${person.id}:${item.itemNumber}:${item.awardedAt ?? ''}`;
   const known = new Set(previous.participants.flatMap(person => person.items.map(item => awardKey(person, item))));
   const additions = next.participants.flatMap(person => person.items
-    .filter(item => !known.has(awardKey(person, item)))
+    .filter(item => !known.has(awardKey(person, item)) && !previous.participants.some(prior =>
+      prior.id === person.id && prior.items.some(old => old.pending && old.itemNumber === item.itemNumber && old.price === item.price)))
     .map(item => ({ key: awardKey(person, item), participantId: person.id, name: person.name, bucks: person.bucks, ...item })));
   additions.sort((a, b) => (b.awardedAt ?? '').localeCompare(a.awardedAt ?? '') || b.itemNumber - a.itemNumber);
   return additions[0] ?? null;
@@ -86,6 +87,12 @@ export type BanquetAction =
 
 /** Actions a voting-only user may perform; everything else needs the auction page. */
 export const VOTING_ACTIONS: readonly BanquetAction['type'][] = ['vote', 'resetVotes'];
+
+export type BanquetChange = { id: string; account: string; expectedUpdatedAt?: string };
+
+export function canQueueBanquetAction(action: BanquetAction) {
+  return ['awardItem', 'undoItem', 'skipItem', 'adjustBucks', 'awardGame', 'undoGame', 'vote'].includes(action.type);
+}
 
 export function participantNameKey(name: string): string {
   return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();

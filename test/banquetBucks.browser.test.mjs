@@ -8,6 +8,75 @@ const enabled = process.env.BANQUET_BUCKS_BROWSER_TEST === '1';
 const base = process.env.BANQUET_BUCKS_TEST_URL || 'http://localhost:3000';
 const screenshotDirectory = process.env.BANQUET_BUCKS_SCREENSHOTS;
 
+test('offline sales survive a lost acknowledgement and sync once, with conflicts held for review', { skip: !enabled, timeout: 65_000 }, async () => {
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext();
+  const account = 'operator%40example.test';
+  const initialVersion = '2026-12-22T10:00:00.000Z';
+  const appliedAt = '2026-12-22T10:05:00.000Z';
+  const state = { year: 2026, years: [2026], nextAuctionItem: 1, updatedAt: initialVersion, participants: [
+    { id: 'pat', name: 'Pat Example', bucks: 300, hireDate: null, yearsEmployed: null, games: {}, items: [], votes: {} },
+  ] };
+  const posts = [];
+  await context.route('**/api/banquet-bucks?*', route => route.fulfill({
+    headers: { 'X-Banquet-Account': account, 'X-Banquet-Access': 'auction' }, json: state,
+  }));
+  await context.route('**/api/banquet-bucks', async route => {
+    const { action, change } = route.request().postDataJSON();
+    posts.push({ action, change });
+    if (posts.length === 1) {
+      state.updatedAt = appliedAt;
+      state.nextAuctionItem = 2;
+      state.participants[0].bucks -= action.price;
+      state.participants[0].items.push({ itemNumber: 1, price: action.price, awardedAt: appliedAt });
+      return route.abort();
+    }
+    if (posts.length === 2) return route.fulfill({ json: { state, appliedAt, message: 'Already saved.' } });
+    return route.fulfill({ status: 409, json: { error: 'Another device updated this banquet.' } });
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}/banquet-bucks/auction?year=2026`);
+    await page.getByText(/^Online · (Ready offline|Backup saved)/).waitFor();
+    await context.setOffline(true);
+    await page.getByText(/Offline · Last sync/).waitFor();
+    const sell = async price => {
+      await page.getByLabel('Winning price').fill(price);
+      await page.getByLabel('Auction winner', { exact: true }).fill('Pat Example');
+      await page.getByRole('button', { name: 'Sold! Enter Winner' }).click();
+    };
+    await sell('100');
+    await page.getByRole('button', { name: 'Undo item 1', exact: true }).waitFor();
+    await page.getByText(/1 pending on this device/).waitFor();
+    assert.equal(posts.length, 0);
+    assert.equal(await page.getByLabel('Auction item number').inputValue(), '2');
+    await sell('250');
+    await page.getByText(/only 200 bucks/).waitFor();
+    await context.setOffline(false);
+    await page.getByText('Changes synced.').waitFor();
+    assert.equal(posts.length, 2);
+    assert.deepEqual(posts[0], posts[1]);
+    assert.equal(posts[0].change.account, account);
+    assert.equal(posts[0].change.expectedUpdatedAt, initialVersion);
+    await context.setOffline(true);
+    await page.getByText(/Offline · Last sync/).waitFor();
+    await sell('25');
+    await page.getByRole('button', { name: 'Undo item 2', exact: true }).waitFor();
+    await context.setOffline(false);
+    await page.getByText('Review pending changes').click();
+    await page.getByText('Sell #2 to Pat Example for 25 bucks').waitFor();
+    assert.equal(posts[2].change.expectedUpdatedAt, appliedAt);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Discard pending changes and reload' }).click();
+    await page.getByText('Loaded the server copy.').waitFor();
+    assert.equal(await page.getByLabel('Auction item number').inputValue(), '2');
+    assert.equal(posts.length, 3);
+  } finally {
+    await browser.close();
+  }
+});
+
 test('employee workbook previews before replacement and shows a failed save through the next poll', { skip: !enabled, timeout: 60_000 }, async () => {
   assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(new URL(base).hostname));
   const browser = await chromium.launch({ channel: 'msedge', headless: true });

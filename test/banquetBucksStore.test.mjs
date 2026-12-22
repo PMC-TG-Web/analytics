@@ -67,6 +67,17 @@ test('Banquet Bucks store keeps balances, items, games and votes consistent in P
     ({ state } = await run({ type: 'awardItem', participantId: cy, itemNumber: 3, price: 10 }));
     assert.equal(state.nextAuctionItem, 5, 'reselling skips the later item that is still sold');
 
+    const change = { id: crypto.randomUUID(), account: 'tester%40example.com', expectedUpdatedAt: state.updatedAt };
+    const adjust = { type: 'adjustBucks', participantId: ann, delta: 5 };
+    const send = action => applyBanquetAction(db, YEAR, action, 'tester@example.com', change);
+    const [first, retry] = await Promise.all([send(adjust), send(adjust)]);
+    assert.equal(first.appliedAt, retry.appliedAt);
+    assert.equal(person(retry.state, 'Ann').bucks, person(state, 'Ann').bucks + 5, 'retry applies the adjustment exactly once');
+    await assert.rejects(send({ ...adjust, delta: 10 }), /already in use/);
+    await assert.rejects(applyBanquetAction(db, YEAR, adjust, 'tester@example.com', { ...change, id: crypto.randomUUID() }), /Another device/);
+    const replay = await send(adjust);
+    assert.equal(replay.state.updatedAt, first.state.updatedAt, 'conflicts and lost acknowledgements preserve the event version');
+
     await run({ type: 'awardGame', participantId: cy, game: 'yardage', amount: 25 });
     await rejects({ type: 'awardGame', participantId: cy, game: 'yardage', amount: 25 }, /already won/);
     ({ state } = await run({ type: 'adjustBucks', participantId: cy, delta: -1000 }));

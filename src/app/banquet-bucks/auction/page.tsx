@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { currentBanquetYear, MAX_BUCKS, participantNameKey } from '@/lib/banquetBucks';
 import FullscreenButton from '../FullscreenButton';
+import BanquetConnection from '../BanquetConnection';
 import styles from '../BanquetBucks.module.css';
 import { useBanquetBucks } from '../useBanquetBucks';
 
 export default function BanquetAuctionPage() {
-  const { year, setYear, state, loading, saving, error, message, setError, reload, run } = useBanquetBucks();
+  const { year, setYear, state, loading, saving, error, message, setError, reload, run, connection } = useBanquetBucks();
   const pageRef = useRef<HTMLElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
   const winnerInputRef = useRef<HTMLInputElement>(null);
@@ -111,12 +112,12 @@ export default function BanquetAuctionPage() {
     }
   };
 
-  return <main ref={pageRef} className={styles.page}>
+  return <main data-banquet-page ref={pageRef} className={styles.page}>
     <div className={`${styles.container} ${styles.auctionContainer}`}>
       <header className={styles.heading}>
         <div className={styles.headingText}>
           <h1>Banquet Bucks Auction</h1>
-          <p className={styles.summary}>Item number. Price. Winner. Let the celebration begin.</p>
+          <BanquetConnection {...connection} />
         </div>
       </header>
 
@@ -186,7 +187,9 @@ export default function BanquetAuctionPage() {
           </div>
           <button type="submit" className={`${styles.button} ${styles.green} ${styles.soldButton}`}>{saving ? 'Saving…' : 'Sold! Enter Winner'}</button>
         </fieldset>
-        <p className={styles.auctionHint}>Type a name and choose a match. On a keyboard, press Tab to complete it. Points are deducted only after the sale is saved.</p>
+        <p className={styles.auctionHint}>Type a name and choose a match. On a keyboard, press Tab to complete it. {connection.view && !connection.view.online
+          ? 'Keep using this browser for all sales until the changes sync.'
+          : 'Points are deducted when the sale is saved.'}</p>
       </form>
 
       <div className={styles.status} aria-live="polite">

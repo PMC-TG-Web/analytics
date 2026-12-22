@@ -3254,6 +3254,18 @@ model BanquetBucksEvent {
   @@map("banquet_bucks_events")
 }
 
+/// One acknowledgement per client change, retained across lost responses and roster replacements.
+model BanquetBucksReceipt {
+  year       Int
+  changeId   String   @map("change_id") @db.Uuid
+  actor      String
+  action     String
+  appliedAt  DateTime @map("applied_at") @db.Timestamptz(6)
+
+  @@id([year, changeId])
+  @@map("banquet_bucks_receipts")
+}
+
 /// A banquet participant and their current bucks balance. Name keys are unique per year.
 model BanquetBucksParticipant {
   id            String                     @id @default(dbgenerated("(gen_random_uuid())::text"))

@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import {
   BANQUET_GAMES, VOTING_CATEGORIES, nextOpenItem, participantNameKey, rankVotingResults,
-  type BanquetAction, type BanquetGame, type BanquetParticipant, type BanquetState, type ParticipantInput, type VotingCategory,
+  type BanquetAction, type BanquetChange, type BanquetGame, type BanquetParticipant, type BanquetState, type ParticipantInput, type VotingCategory,
 } from './banquetBucks.ts';
 
 /** A rejected action; `status` is the HTTP status the route returns with the message. */
@@ -53,9 +53,9 @@ export async function loadBanquetState(db: Pick<Db, 'banquetBucksEvent' | 'banqu
 async function lockEvent(tx: Tx, year: number, actor: string) {
   await tx.banquetBucksEvent.upsert({ where: { year }, create: { year, updatedBy: actor }, update: {} });
   // Serialize changes to one year's banquet so balance checks and item numbers stay consistent.
-  const [event] = await tx.$queryRaw<{ next_auction_item: number }[]>`
-    SELECT next_auction_item FROM banquet_bucks_events WHERE year = ${year} FOR UPDATE`;
-  return event.next_auction_item;
+  const [event] = await tx.$queryRaw<{ next_auction_item: number; updated_at: Date }[]>`
+    SELECT next_auction_item, updated_at FROM banquet_bucks_events WHERE year = ${year} FOR UPDATE`;
+  return event;
 }
 
 async function participantFor(tx: Tx, year: number, participantId: string) {
@@ -89,8 +89,7 @@ async function setGameAward(tx: Tx, participantId: string, game: BanquetGame, am
   if (delta) await tx.banquetBucksParticipant.update({ where: { id: participantId }, data: { bucks: { increment: delta } } });
 }
 
-async function applyInTransaction(tx: Tx, year: number, action: BanquetAction, actor: string): Promise<string> {
-  const nextItem = await lockEvent(tx, year, actor);
+async function applyInTransaction(tx: Tx, year: number, action: BanquetAction, actor: string, nextItem: number): Promise<string> {
   switch (action.type) {
     case 'addParticipant': {
       const duplicate = await tx.banquetBucksParticipant.findUnique({ where: { year_nameKey: { year, nameKey: participantNameKey(action.participant.name) } } });
@@ -194,12 +193,32 @@ async function applyInTransaction(tx: Tx, year: number, action: BanquetAction, a
   }
 }
 
-export async function applyBanquetAction(db: Db, year: number, action: BanquetAction, actor: string): Promise<{ message: string; state: BanquetState }> {
+export async function applyBanquetAction(db: Db, year: number, action: BanquetAction, actor: string, change?: BanquetChange) {
   try {
     return await db.$transaction(async tx => {
-      const message = await applyInTransaction(tx, year, action, actor);
-      await tx.banquetBucksEvent.update({ where: { year }, data: { updatedBy: actor } });
-      return { message, state: await loadBanquetState(tx, year) };
+      const event = await lockEvent(tx, year, actor);
+      const updatedAt = new Date(Math.max(Date.now(), event.updated_at.getTime() + 1));
+      if (change) {
+        // Reserve a unique receipt inside the year lock. A failed action rolls back its receipt too.
+        const payload = JSON.stringify(action);
+        const inserted = await tx.$executeRaw`
+          INSERT INTO banquet_bucks_receipts (year, change_id, actor, action, applied_at)
+          VALUES (${year}, ${change.id}::uuid, ${actor}, ${payload}, ${updatedAt})
+          ON CONFLICT (year, change_id) DO NOTHING`;
+        if (!inserted) {
+          const [prior] = await tx.$queryRaw<{ actor: string; action: string; applied_at: Date }[]>`
+            SELECT actor, action, applied_at FROM banquet_bucks_receipts
+            WHERE year = ${year} AND change_id = ${change.id}::uuid`;
+          if (prior.actor !== actor || prior.action !== payload) throw new BanquetActionError('This change ID is already in use.');
+          return { message: 'Already saved.', state: await loadBanquetState(tx, year), appliedAt: prior.applied_at.toISOString() };
+        }
+        if (change.expectedUpdatedAt && change.expectedUpdatedAt !== event.updated_at.toISOString()) {
+          throw new BanquetActionError('Another device updated this banquet. Review the pending changes before continuing.');
+        }
+      }
+      const message = await applyInTransaction(tx, year, action, actor, event.next_auction_item);
+      await tx.banquetBucksEvent.update({ where: { year }, data: { updatedBy: actor, updatedAt } });
+      return { message, state: await loadBanquetState(tx, year), ...(change && { appliedAt: updatedAt.toISOString() }) };
     }, { timeout: 15_000 }); // Prisma Accelerate rejects interactive transactions longer than 15s.
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

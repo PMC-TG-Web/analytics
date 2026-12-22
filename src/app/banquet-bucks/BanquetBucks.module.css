@@ -50,6 +50,42 @@
   font-size: 0.9rem;
 }
 
+.connection {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.connected { color: #14613b; }
+.disconnected { color: #8a3806; }
+
+.connection span::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.conflict {
+  margin: 6px auto;
+  padding: 8px 12px;
+  max-width: 560px;
+  background: #fff8e7;
+  border: 1px solid #be813d;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.conflict summary { cursor: pointer; }
+.conflict ol { max-height: 25vh; overflow-y: auto; list-style: decimal inside; }
+.conflict p { margin: 8px 0; }
+.conflict button { white-space: normal; }
+
 .yearSelect,
 .toolbarInput,
 .searchInput,
@@ -1072,6 +1108,9 @@
   .heading h1 {
     font-size: 1.8rem;
   }
+
+  .projectorMode .summary { display: none; }
+  .projectorMode .heading h1 { font-size: 1.35rem; }
 
   .toolbar {
     justify-content: stretch;

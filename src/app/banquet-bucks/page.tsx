@@ -7,6 +7,7 @@ import {
 } from '@/lib/banquetBucks';
 import { readBanquetEmployeeFile } from '@/lib/banquetEmployeeUpload';
 import AmountButton from './AmountButton';
+import BanquetConnection from './BanquetConnection';
 import FullscreenButton from './FullscreenButton';
 import ProjectorBalances from './ProjectorBalances';
 import WinnerAnnouncement from './WinnerAnnouncement';
@@ -14,7 +15,7 @@ import styles from './BanquetBucks.module.css';
 import { useBanquetBucks } from './useBanquetBucks';
 
 export default function BanquetBucksPage() {
-  const { year, setYear, state, loading, saving, error, message, setError, reload, run } = useBanquetBucks();
+  const { year, setYear, state, loading, saving, error, message, setError, reload, run, connection, onlineOnly } = useBanquetBucks();
   const pageRef = useRef<HTMLElement>(null);
   const [search, setSearch] = useState('');
   const [projectorView, setProjectorView] = useState(false);
@@ -78,12 +79,13 @@ export default function BanquetBucksPage() {
     if (await run({ type: 'addParticipant', participant })) setNewParticipant({ name: '', hireDate: '', yearsEmployed: '', bucks: '' });
   };
 
-  return <main ref={pageRef} className={`${styles.page} ${projectorView ? styles.projectorMode : ''}`}>
+  return <main data-banquet-page ref={pageRef} className={`${styles.page} ${projectorView ? styles.projectorMode : ''}`}>
     <div className={styles.container}>
     <header className={styles.heading}>
       <div className={styles.headingText}>
         <h1>Banquet Bucks Points</h1>
         <p className={styles.summary}>{participants.length} participants · {totalBucks.toLocaleString()} bucks remaining</p>
+        <BanquetConnection {...connection} />
       </div>
     </header>
 
@@ -102,9 +104,9 @@ export default function BanquetBucksPage() {
       <Link href={`/banquet-bucks/voting?year=${year}`} className={`${styles.button} ${styles.purple}`}>🗳️ Go to Voting</Link>
       <button className={`${styles.button} ${styles.teal}`} onClick={() => void exportExcel()} disabled={!participants.length}>📥 Download Excel</button>
       <label className={`${styles.button} ${styles.upload}`}>📁 Upload Employee File
-        <input type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving || !!readingFile} />
+        <input type="file" accept=".xlsx,.xls,.csv,.txt" aria-label="Upload employee file" onChange={upload} disabled={saving || !!readingFile || !onlineOnly} />
       </label>
-      <button className={`${styles.button} ${styles.red}`} disabled={saving || !participants.length}
+      <button className={`${styles.button} ${styles.red}`} disabled={saving || !participants.length || !onlineOnly}
         onClick={() => { if (confirm(`Delete ALL ${year} participants, awards, auction items and votes? This cannot be undone.`)) void run({ type: 'resetEvent' }); }}>
         Clear {year}
       </button>
@@ -127,7 +129,7 @@ export default function BanquetBucksPage() {
       </> : <p role="alert">No employees could be loaded. Check that the file includes employee names and whole-number bucks.</p>}
       {review.errors.length > 0 && <ul className={styles.error}>{review.errors.map((issue, index) => <li key={index}>{issue}</li>)}</ul>}
       <div className={styles.reviewActions}>
-        {review.participants.length > 0 && <button type="button" className={`${styles.button} ${styles.green}`} disabled={saving || state?.year !== year}
+        {review.participants.length > 0 && <button type="button" className={`${styles.button} ${styles.green}`} disabled={saving || state?.year !== year || !onlineOnly}
           onClick={loadEmployees}>Load employees for {year}</button>}
         <button type="button" className={`${styles.button} ${styles.blue}`} onClick={() => setReview(null)} disabled={saving}>
           {review.participants.length ? 'Cancel' : 'Dismiss'}
@@ -187,7 +189,7 @@ export default function BanquetBucksPage() {
       <label className={styles.formField}>Hire Date<input className={styles.formInput} placeholder="MM/DD/YYYY" value={newParticipant.hireDate} onChange={event => setNewParticipant({ ...newParticipant, hireDate: event.target.value })} /></label>
       <label className={styles.formField}># of Years<input type="number" step="0.01" min={0} className={styles.formInput} value={newParticipant.yearsEmployed} onChange={event => setNewParticipant({ ...newParticipant, yearsEmployed: event.target.value })} /></label>
       <label className={styles.formField}>Initial Bucks<input type="number" step={1} min={0} className={styles.formInput} value={newParticipant.bucks} onChange={event => setNewParticipant({ ...newParticipant, bucks: event.target.value })} /></label>
-      <button type="submit" className={`${styles.button} ${styles.purple}`} disabled={saving}>Add Participant</button>
+      <button type="submit" className={`${styles.button} ${styles.purple}`} disabled={saving || !onlineOnly}>Add Participant</button>
       </div>
     </form>}
     </div>

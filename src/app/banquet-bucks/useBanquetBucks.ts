@@ -1,26 +1,27 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { currentBanquetYear, parseBanquetYear, type BanquetAction, type BanquetState } from '@/lib/banquetBucks';
+import { currentBanquetYear, parseBanquetYear, type BanquetAction } from '@/lib/banquetBucks';
+import { BanquetAccessError, refreshBanquet, submitBanquet, withBanquetLock, type BanquetView } from './banquetSync';
+import { prepareBanquetPage } from './prepareBanquetPage';
 
 const POLL_MS = 3_000;
 
-// Loads one year's banquet from the database and applies changes through the API,
-// so every screen at the banquet works from the same saved data.
 export function useBanquetBucks() {
   const [year, setYear] = useState(() => currentBanquetYear());
   const [yearReady, setYearReady] = useState(false);
-  const [state, setState] = useState<BanquetState | null>(null);
+  const [view, setView] = useState<BanquetView | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [message, setMessage] = useState('');
+  const [pageReady, setPageReady] = useState(false);
   const savingRef = useRef(false);
   const yearRef = useRef(year);
-  const requestVersion = useRef(0);
-  const activeReads = useRef(new Map<number, number>());
   const channelRef = useRef<BroadcastChannel | null>(null);
+  const version = useRef(0);
+  const reading = useRef(false);
 
   useEffect(() => {
     const requested = parseBanquetYear(new URLSearchParams(window.location.search).get('year'));
@@ -28,31 +29,48 @@ export function useBanquetBucks() {
     setYearReady(true);
   }, []);
 
-  const reload = useCallback(async (quiet = false) => {
+  const connected = !!view?.online && !!view.account;
+  useEffect(() => {
+    if (!connected || pageReady) return;
+    void prepareBanquetPage().then(setPageReady);
+  }, [connected, pageReady]);
+
+  const reload = useCallback(async (quiet = false, discard?: BanquetView) => {
+    if (savingRef.current || (quiet && reading.current)) return;
     const requested = yearRef.current;
-    if (quiet && activeReads.current.has(requested)) return;
-    activeReads.current.set(requested, (activeReads.current.get(requested) ?? 0) + 1);
-    const version = ++requestVersion.current;
+    const current = ++version.current;
+    reading.current = true;
     if (!quiet) setLoading(true);
     try {
-      const response = await fetch(`/api/banquet-bucks?year=${requested}`, { cache: 'no-store' });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || body?.year !== requested || !Array.isArray(body.participants)) throw new Error(body?.error || 'Unable to load Banquet Bucks. Refresh and try again.');
-      if (version === requestVersion.current && requested === yearRef.current && !savingRef.current) { setState(body); setLoadError(''); }
+      const next = await refreshBanquet(requested, discard);
+      if (current !== version.current) return;
+      setView(next);
+      setLoadError('');
+      if (next.message) {
+        setMessage(next.message);
+        if (next.online) setError('');
+      }
+      else if (!next.pending.length) setMessage(previous => previous === 'Saved on this device.' ? 'Changes synced.' : previous);
+      if (discard) {
+        setError('');
+        channelRef.current?.postMessage({ year: requested });
+      }
     } catch (reason) {
-      if (version === requestVersion.current && !quiet) setLoadError(reason instanceof Error ? reason.message : 'Unable to load Banquet Bucks.');
+      if (current !== version.current) return;
+      if (reason instanceof BanquetAccessError) setView(null);
+      setLoadError(reason instanceof Error ? reason.message : 'Unable to load Banquet Bucks.');
     } finally {
-      const remaining = (activeReads.current.get(requested) ?? 1) - 1;
-      if (remaining) activeReads.current.set(requested, remaining);
-      else activeReads.current.delete(requested);
-      if (version === requestVersion.current) setLoading(false);
+      if (current === version.current) {
+        reading.current = false;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     if (!yearReady) return;
     yearRef.current = year;
-    setState(null);
+    setView(null);
     setMessage('');
     setError('');
     setLoadError('');
@@ -66,59 +84,71 @@ export function useBanquetBucks() {
 
   useEffect(() => {
     if (!yearReady) return;
-    const refresh = () => { if (document.visibilityState === 'visible' && !savingRef.current) void reload(true); };
+    const refresh = () => { if (document.visibilityState === 'visible') void reload(true); };
+    const offline = () => {
+      setView(previous => previous && { ...previous, online: false });
+      void reload(true);
+    };
     const timer = window.setInterval(refresh, POLL_MS);
     window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', offline);
     const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('banquet-bucks');
     channelRef.current = channel;
     if (channel) channel.onmessage = event => {
-      if (event.data?.year === yearRef.current && !savingRef.current) void reload(true);
+      if (event.data?.year === yearRef.current) void reload(true);
     };
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', offline);
       channel?.close();
       channelRef.current = null;
     };
   }, [reload, yearReady]);
 
+  const syncing = !!view?.online && !!view.pending.length && !view.conflict;
+  useEffect(() => {
+    if (!syncing || saving) return;
+    const timer = window.setTimeout(() => void reload(true), 100);
+    return () => window.clearTimeout(timer);
+  }, [syncing, view, saving, reload]);
+
   const run = useCallback(async (action: BanquetAction): Promise<boolean> => {
-    if (savingRef.current) return false;
-    const requestedYear = yearRef.current;
-    ++requestVersion.current;
+    if (savingRef.current || !view || view.state.year !== yearRef.current) return false;
+    const requested = view.state.year;
+    ++version.current;
+    reading.current = false;
     savingRef.current = true;
     setSaving(true);
     setMessage('');
     setError('');
     try {
-      const response = await fetch('/api/banquet-bucks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ year: requestedYear, action }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || body?.state?.year !== requestedYear || !Array.isArray(body.state.participants)) {
-        setError(body?.error || 'Unable to confirm the change. Refresh to check the saved roster.');
-        return false;
-      }
-      ++requestVersion.current;
-      if (yearRef.current === requestedYear) {
-        setState(body.state);
-        setMessage(body.message || 'Saved.');
-        setError('');
+      const next = await withBanquetLock(requested, () => submitBanquet(view, action));
+      if (yearRef.current === requested) {
+        setView(next);
         setLoadError('');
+        setMessage(next.message || 'Saved.');
       }
-      channelRef.current?.postMessage({ year: requestedYear });
+      channelRef.current?.postMessage({ year: requested });
       return true;
-    } catch {
-      setError('Unable to reach the server. Check the connection and try again.');
+    } catch (reason) {
+      if (reason instanceof BanquetAccessError) setView(null);
+      setError(reason instanceof Error ? reason.message : 'Unable to save the change.');
       return false;
     } finally {
       savingRef.current = false;
       setSaving(false);
       setLoading(false);
     }
-  }, []);
+  }, [view]);
 
-  return { year, setYear, state, loading, saving, error: error || loadError, message, setError, reload, run };
+  const currentView = view?.state.year === year ? view : null;
+  const connection = {
+    view: currentView, pageReady, syncing,
+    discard: () => currentView?.conflict && void reload(false, currentView),
+  };
+  const onlineOnly = !!currentView?.online && !currentView.pending.length;
+  return { year, setYear, state: currentView?.state, loading, saving, error: error || loadError, message, setError, reload, run, connection, onlineOnly };
 }
